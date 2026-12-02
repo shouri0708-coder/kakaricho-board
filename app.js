@@ -1,0 +1,231 @@
+"use strict";
+const API = (window.KB_API || "").trim();
+const $ = s => document.querySelector(s);
+function h(tag, attrs, ...kids){
+  const e = document.createElement(tag); let val;
+  for (const k in (attrs||{})){
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "value") val = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()){
+    if (c == null || c === false) continue;
+    e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  if (val !== undefined) e.value = val;
+  return e;
+}
+const ST = {todo:"未着手", doing:"進行中", hold:"保留", done:"完了"};
+const S = {key:"", myName:"", names:[], tasks:[], posts:[], openDone:new Set(), editing:null, loaded:false, chain:Promise.resolve()};
+
+function store(k, v){ try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch(_){} return ""; }
+function note(t){ $("#note").textContent = t || ""; }
+function today(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function ago(ms){
+  if (!ms) return "";
+  const m = Math.floor((Date.now()-ms)/60000);
+  if (m < 1) return "たった今"; if (m < 60) return m+"分前";
+  const hr = Math.floor(m/60); if (hr < 24) return hr+"時間前";
+  const d = Math.floor(hr/24); if (d < 31) return d+"日前";
+  const dt = new Date(ms); return (dt.getMonth()+1)+"/"+dt.getDate();
+}
+function dueText(due){ const p = String(due).split("-"); return p.length===3 ? Number(p[1])+"/"+Number(p[2]) : ""; }
+function newId(){ const a = new Uint8Array(8); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2,"0")).join(""); }
+function isMine(name){ return !!S.myName && name === S.myName; }
+
+/* 通信は1件ずつ順番に送る */
+function api(action, payload){
+  const run = async () => {
+    const r = await fetch(API, {method:"POST", redirect:"follow", body: JSON.stringify({key: S.key, action, ...(payload||{})})});
+    const j = await r.json();
+    if (!j || !j.ok){ const e = new Error((j && j.error) || "error"); e.code = j && j.error; throw e; }
+    return j;
+  };
+  const p = S.chain.then(run, run); S.chain = p.catch(() => {}); return p;
+}
+function apply(j){
+  const n = x => Number(x) || 0;
+  S.names = Array.isArray(j.names) ? j.names.map(String) : [];
+  S.tasks = (j.tasks || []).map(t => ({...t, progress:n(t.progress), createdAt:n(t.createdAt), updatedAt:n(t.updatedAt)}));
+  S.posts = (j.posts || []).map(p => ({...p, important: String(p.important) === "true", createdAt:n(p.createdAt)}));
+  S.loaded = true;
+  $("#gate").hidden = true; $("#main").hidden = false;
+  fillNames(); renderAll();
+}
+function fail(e){
+  if (e && e.code === "setup"){ note("合言葉がまだ設定されていません。スプレッドシートの「設定」シートに入力してください。"); return; }
+  if (e && e.code === "auth"){ showGate("合言葉が違います。もう一度入力してください。"); return; }
+  note("通信できませんでした。少し待ってもう一度お試しください。");
+}
+function showGate(msg){
+  S.key = ""; store("kb-key", ""); S.loaded = false;
+  $("#main").hidden = true; $("#gate").hidden = false; note(msg || ""); $("#gKey").value = ""; $("#gKey").focus();
+}
+async function refresh(quiet){
+  try {
+    apply(await api("list"));
+    const t = $("#note").textContent;
+    if (!quiet || t.startsWith("読み込み") || t.startsWith("通信")) note("");
+  } catch(e){ fail(e); }
+}
+function fillNames(){
+  const sel = $("#myName");
+  const want = ["", ...S.names].join("|"), have = [...sel.options].map(o => o.value).join("|");
+  if (want !== have) sel.replaceChildren(h("option", {value:""}, "選んでください"), ...S.names.map(n => h("option", {value:n}, n)));
+  if (!S.names.includes(S.myName)) S.myName = "";
+  sel.value = S.myName;
+}
+
+function renderSummary(){
+  const box = $("#summary"); box.replaceChildren();
+  const ids = [...new Set([...S.names, ...S.tasks.map(t => t.person)])].filter(Boolean);
+  const t0 = today();
+  for (const id of ids){
+    const ts = S.tasks.filter(t => t.person === id);
+    const c = k => ts.filter(t => t.status === k).length;
+    const late = ts.filter(t => t.status !== "done" && t.due && t.due < t0).length;
+    const last = Math.max(0, ...ts.map(t => t.updatedAt || 0));
+    box.append(h("div", {class:"sum", role:"button", tabindex:"0", "aria-label": id+"さんの仕事へ移動",
+        onclick: () => jumpTo(id), onkeydown: e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); jumpTo(id); } }},
+      h("b", null, id),
+      h("div", {class:"counts"},
+        h("span", null, "進行中 "+c("doing")), h("span", null, "未着手 "+c("todo")),
+        h("span", null, "保留 "+c("hold")), h("span", null, "完了 "+c("done")),
+        late ? h("span", {class:"c-crit"}, "期限超過 "+late) : null),
+      h("span", {class:"small"}, last ? "最終更新 "+ago(last) : "まだ仕事の登録がありません")));
+  }
+}
+function jumpTo(name){
+  const card = [...document.querySelectorAll(".person")].find(c => c.dataset.person === name);
+  if (!card){ note(name+"さんの仕事はまだ登録されていません。"); return; }
+  const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  card.scrollIntoView({behavior: calm ? "auto" : "smooth", block: "start"});
+  card.classList.add("flash"); setTimeout(() => card.classList.remove("flash"), 1500);
+}
+function taskRow(t){
+  const t0 = today(), late = t.status !== "done" && t.due && t.due < t0;
+  const prog = Math.max(0, Math.min(100, Number(t.progress) || 0));
+  const st = ST[t.status] ? t.status : "todo", own = isMine(t.person);
+  const head = h("div", {class:"thead"},
+    own
+      ? h("select", {"aria-label":"状態を変更", value:st, onchange: e => quickStatus(t, e.target.value)},
+          Object.keys(ST).map(k => h("option", {value:k}, ST[k])))
+      : h("span", {class:"pill p-"+st}, ST[st]),
+    h("span", {class:"title"}, t.title || "（無題）"),
+    t.category ? h("span", {class:"cat"}, t.category) : null);
+  const meta = h("div", {class:"meta"},
+    h("div", {class:"bar", role:"img", "aria-label":"進み具合 "+prog+"%"}, h("i", {style:"width:"+prog+"%"})),
+    h("span", null, prog+"%"),
+    t.due ? h("span", {class: late ? "late" : ""}, (late ? "期限超過 " : "期限 ")+dueText(t.due)) : null,
+    h("span", null, "更新 "+ago(t.updatedAt)),
+    own ? h("button", {class:"ghost", type:"button", onclick: () => startEdit(t)}, "編集") : null,
+    own ? h("button", {class:"ghost", type:"button", onclick: e => askDelete(e.target, () => api("deleteTask", {id: t.id}).then(apply))}, "削除") : null);
+  return h("li", {class:"task s-"+st+(late ? " over" : "")}, head, meta, t.memo ? h("div", {class:"memo"}, t.memo) : null);
+}
+function renderPeople(){
+  const box = $("#people"); box.replaceChildren();
+  const ids = [...new Set(S.tasks.map(t => t.person))].filter(Boolean);
+  const rank = n => n === S.myName ? -1 : (S.names.indexOf(n) < 0 ? 99 : S.names.indexOf(n));
+  ids.sort((a,b) => rank(a) - rank(b));
+  if (!ids.length){
+    box.append(h("div", {class:"panel empty"}, "まだ仕事の登録がありません。上の「自分の仕事を追加する」から登録すると、ここに係長ごとに並びます。"));
+    return;
+  }
+  const ord = {doing:0, todo:1, hold:2};
+  for (const id of ids){
+    const ts = S.tasks.filter(t => t.person === id);
+    const open = ts.filter(t => t.status !== "done").sort((a,b) => (ord[a.status]??1)-(ord[b.status]??1) || String(a.due||"9").localeCompare(String(b.due||"9")));
+    const done = ts.filter(t => t.status === "done").sort((a,b) => (b.updatedAt||0)-(a.updatedAt||0));
+    box.append(h("div", {class:"panel person", "data-person": id, style:"margin-bottom:12px"},
+      h("h3", null, h("span", null, id+(id===S.myName ? "（あなた）" : "")), h("span", {class:"small"}, "進行中・未着手 "+open.length+"件")),
+      open.length ? h("ul", {class:"tasks"}, open.map(taskRow)) : h("div", {class:"empty"}, "進行中の仕事はありません。"),
+      done.length ? h("details", {open: S.openDone.has(id), ontoggle: e => { e.target.open ? S.openDone.add(id) : S.openDone.delete(id); }}, h("summary", {class:"small", style:"cursor:pointer;padding-top:6px"}, "完了した仕事 "+done.length+"件"), h("ul", {class:"tasks"}, done.map(taskRow))) : null));
+  }
+}
+function renderPosts(){
+  const box = $("#posts"); box.replaceChildren();
+  if (!S.posts.length){ box.append(h("li", {class:"empty"}, "まだ書き込みはありません。")); return; }
+  const list = [...S.posts].sort((a,b) => (b.important?1:0)-(a.important?1:0) || (b.createdAt||0)-(a.createdAt||0));
+  for (const p of list){
+    box.append(h("li", {class:"post"+(p.important ? " imp" : "")},
+      h("div", {class:"meta"},
+        h("b", null, p.authorName || "名前なし"),
+        p.important ? h("span", {class:"imp-tag"}, "重要") : null,
+        h("span", null, ago(p.createdAt)),
+        isMine(p.authorName) ? h("button", {class:"ghost", type:"button", onclick: e => askDelete(e.target, () => api("deletePost", {id: p.id}).then(apply))}, "削除") : null),
+      h("p", null, p.text || "")));
+  }
+}
+function renderAll(){ const y = window.scrollY; renderSummary(); renderPeople(); renderPosts(); window.scrollTo(0, y); }
+
+/* 削除は2回押しで確定 */
+function askDelete(btn, run){
+  if (btn.dataset.sure){ btn.disabled = true; run().catch(fail); return; }
+  btn.dataset.sure = "1"; btn.textContent = "本当に削除";
+  setTimeout(() => { if (btn.isConnected){ delete btn.dataset.sure; btn.textContent = "削除"; } }, 4000);
+}
+function clean(t){ return {id:t.id, person:t.person, title:t.title, category:t.category, status:t.status, progress:t.progress, due:t.due, memo:t.memo, createdAt:t.createdAt, updatedAt:t.updatedAt}; }
+function quickStatus(t, st){
+  const task = clean({...t, status: st, updatedAt: Date.now(), progress: st === "done" ? 100 : t.progress});
+  api("saveTask", {task}).then(apply).catch(fail);
+}
+function startEdit(t){
+  S.editing = t.id;
+  $("#tTitle").value = t.title || ""; $("#tCat").value = t.category || "その他";
+  $("#tStatus").value = ST[t.status] ? t.status : "todo";
+  $("#tProg").value = String([0,25,50,75,100].includes(Number(t.progress)) ? Number(t.progress) : 0);
+  $("#tDue").value = t.due || ""; $("#tMemo").value = t.memo || "";
+  $("#tSave").textContent = "変更を保存"; $("#tCancel").hidden = false;
+  $("#taskSummary").textContent = "仕事を編集中";
+  $("#taskPanel").open = true; $("#taskPanel").scrollIntoView({block:"nearest"}); $("#tTitle").focus();
+}
+function resetTaskForm(){
+  S.editing = null; $("#taskForm").reset();
+  $("#tSave").textContent = "追加する"; $("#tCancel").hidden = true;
+  $("#taskSummary").textContent = "自分の仕事を追加する";
+}
+function needName(){ if (S.myName) return false; note("先に右上で「あなたの名前」を選んでください。"); $("#myName").focus(); return true; }
+$("#tCancel").addEventListener("click", resetTaskForm);
+$("#tStatus").addEventListener("change", e => { if (e.target.value === "done") $("#tProg").value = "100"; });
+$("#taskForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const title = $("#tTitle").value.trim(); if (!title || needName()) return;
+  const old = S.editing ? S.tasks.find(t => t.id === S.editing) : null;
+  const task = {id: old ? old.id : newId(), person: old ? old.person : S.myName, title,
+    category: $("#tCat").value, status: $("#tStatus").value, progress: Number($("#tProg").value),
+    due: $("#tDue").value || "", memo: $("#tMemo").value.trim(),
+    createdAt: old ? old.createdAt : Date.now(), updatedAt: Date.now()};
+  $("#tSave").disabled = true;
+  try { apply(await api("saveTask", {task})); resetTaskForm(); note(""); } catch(err){ fail(err); }
+  $("#tSave").disabled = false;
+});
+$("#postForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = $("#pText").value.trim(); if (!text || needName()) return;
+  const btn = e.target.querySelector("button"); btn.disabled = true;
+  try {
+    apply(await api("addPost", {post: {id: newId(), authorName: S.myName, text, important: $("#pImp").checked, createdAt: Date.now()}}));
+    e.target.reset(); note("");
+  } catch(err){ fail(err); }
+  btn.disabled = false;
+});
+$("#myName").addEventListener("change", e => {
+  S.myName = S.names.includes(e.target.value) ? e.target.value : "";
+  store("kb-name", S.myName); if (S.myName) note(""); renderAll();
+});
+$("#gateForm").addEventListener("submit", e => {
+  e.preventDefault();
+  S.key = $("#gKey").value; store("kb-key", S.key); note("読み込み中です…"); refresh();
+});
+
+if (!API){
+  note("保存先がまだ設定されていません。設定が終わるとここに表示されます。");
+} else {
+  S.myName = store("kb-name"); S.key = store("kb-key");
+  if (S.key) refresh(); else showGate("");
+  setInterval(() => { if (S.loaded && S.key && !document.hidden) refresh(true); }, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.loaded && S.key) refresh(true); });
+}
