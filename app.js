@@ -19,7 +19,7 @@ function h(tag, attrs, ...kids){
   return e;
 }
 const ST = {todo:"未着手", doing:"進行中", hold:"保留", done:"完了"};
-const S = {key:"", myName:"", names:[], tasks:[], posts:[], openDone:new Set(), editing:null, loaded:false, chain:Promise.resolve()};
+const S = {key:"", myName:"", names:[], tasks:[], posts:[], replies:[], replyOpen:null, drafts:{}, openDone:new Set(), editing:null, loaded:false, chain:Promise.resolve()};
 
 function store(k, v){ try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch(_){} return ""; }
 function note(t){ $("#note").textContent = t || ""; }
@@ -52,6 +52,7 @@ function apply(j){
   S.names = Array.isArray(j.names) ? j.names.map(String) : [];
   S.tasks = (j.tasks || []).map(t => ({...t, progress:n(t.progress), createdAt:n(t.createdAt), updatedAt:n(t.updatedAt)}));
   S.posts = (j.posts || []).map(p => ({...p, important: String(p.important) === "true", createdAt:n(p.createdAt)}));
+  S.replies = (j.replies || []).map(r => ({...r, createdAt:n(r.createdAt)}));
   S.loaded = true;
   $("#gate").hidden = true; $("#main").hidden = false;
   fillNames(); renderAll();
@@ -147,18 +148,49 @@ function renderPeople(){
   }
 }
 function renderPosts(){
-  const box = $("#posts"); box.replaceChildren();
+  const box = $("#posts");
+  // 追記を入力中なら、書きかけの内容とカーソル位置を保つ
+  const act = document.activeElement, keep = act && act.classList && act.classList.contains("reply-text") ? {id: act.dataset.post, s: act.selectionStart, e: act.selectionEnd} : null;
+  box.replaceChildren();
   if (!S.posts.length){ box.append(h("li", {class:"empty"}, "まだ書き込みはありません。")); return; }
   const list = [...S.posts].sort((a,b) => (b.important?1:0)-(a.important?1:0) || (b.createdAt||0)-(a.createdAt||0));
   for (const p of list){
+    const reps = S.replies.filter(r => r.postId === p.id).sort((a,b) => (a.createdAt||0)-(b.createdAt||0));
+    const open = S.replyOpen === p.id;
     box.append(h("li", {class:"post"+(p.important ? " imp" : "")},
       h("div", {class:"meta"},
         h("b", null, p.authorName || "名前なし"),
         p.important ? h("span", {class:"imp-tag"}, "重要") : null,
         h("span", null, ago(p.createdAt)),
         isMine(p.authorName) ? h("button", {class:"ghost", type:"button", onclick: e => askDelete(e.target, () => api("deletePost", {id: p.id}).then(apply))}, "削除") : null),
-      h("p", null, p.text || "")));
+      h("p", null, p.text || ""),
+      reps.length ? h("ul", {class:"replies"}, reps.map(r => h("li", {class:"reply"},
+        h("div", {class:"meta"},
+          h("b", null, r.authorName || "名前なし"), h("span", null, ago(r.createdAt)),
+          isMine(r.authorName) ? h("button", {class:"ghost", type:"button", onclick: e => askDelete(e.target, () => api("deleteReply", {id: r.id}).then(apply))}, "削除") : null),
+        h("p", null, r.text || "")))) : null,
+      open
+        ? h("form", {class:"reply-form", onsubmit: e => sendReply(e, p.id)},
+            h("textarea", {class:"reply-text", "data-post": p.id, rows:"2", maxlength:"600", placeholder:"追加の情報や返事を書く", required:true, "aria-label":"追記の内容",
+              value: S.drafts[p.id] || "", oninput: e => { S.drafts[p.id] = e.target.value; }}),
+            h("div", {class:"row"},
+              h("button", {type:"submit"}, "追記する"),
+              h("button", {class:"ghost", type:"button", onclick: () => { S.replyOpen = null; renderPosts(); }}, "やめる")))
+        : h("button", {class:"ghost reply-open", type:"button", onclick: () => { if (needName()) return; S.replyOpen = p.id; renderPosts(); const t = document.querySelector(".reply-text"); if (t) t.focus(); }}, "追記する")));
   }
+  if (keep){
+    const t = [...document.querySelectorAll(".reply-text")].find(x => x.dataset.post === keep.id);
+    if (t){ t.focus(); try { t.setSelectionRange(keep.s, keep.e); } catch(_){} }
+  }
+}
+async function sendReply(e, postId){
+  e.preventDefault();
+  const text = (S.drafts[postId] || "").trim(); if (!text || needName()) return;
+  const btn = e.target.querySelector("button"); btn.disabled = true;
+  try {
+    const j = await api("addReply", {reply: {id: newId(), postId, authorName: S.myName, text, createdAt: Date.now()}});
+    delete S.drafts[postId]; S.replyOpen = null; apply(j); note("");
+  } catch(err){ btn.disabled = false; fail(err); }
 }
 function renderAll(){ const y = window.scrollY; renderSummary(); renderPeople(); renderPosts(); window.scrollTo(0, y); }
 
