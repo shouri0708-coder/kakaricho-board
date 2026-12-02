@@ -19,7 +19,7 @@ function h(tag, attrs, ...kids){
   return e;
 }
 const ST = {todo:"未着手", doing:"進行中", hold:"保留", done:"完了"};
-const S = {key:"", myName:"", names:[], tasks:[], posts:[], replies:[], replyOpen:null, drafts:{}, openDone:new Set(), editing:null, loaded:false, chain:Promise.resolve()};
+const S = {key:"", myName:"", names:[], tasks:[], posts:[], replies:[], replyOpen:null, editOpen:null, editImp:false, drafts:{}, openDone:new Set(), editing:null, loaded:false, chain:Promise.resolve()};
 
 function store(k, v){ try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch(_){} return ""; }
 function note(t){ $("#note").textContent = t || ""; }
@@ -156,14 +156,24 @@ function renderPosts(){
   const list = [...S.posts].sort((a,b) => (b.important?1:0)-(a.important?1:0) || (b.createdAt||0)-(a.createdAt||0));
   for (const p of list){
     const reps = S.replies.filter(r => r.postId === p.id).sort((a,b) => (a.createdAt||0)-(b.createdAt||0));
-    const open = S.replyOpen === p.id;
+    const open = S.replyOpen === p.id, editing = S.editOpen === p.id, ek = "edit:" + p.id;
     box.append(h("li", {class:"post"+(p.important ? " imp" : "")},
       h("div", {class:"meta"},
         h("b", null, p.authorName || "名前なし"),
         p.important ? h("span", {class:"imp-tag"}, "重要") : null,
         h("span", null, ago(p.createdAt)),
+        isMine(p.authorName) && !editing ? h("button", {class:"ghost", type:"button", onclick: () => { S.editOpen = p.id; S.editImp = !!p.important; S.drafts[ek] = p.text || ""; renderPosts(); const t = [...document.querySelectorAll(".reply-text")].find(x => x.dataset.post === ek); if (t) t.focus(); }}, "編集") : null,
         isMine(p.authorName) ? h("button", {class:"ghost", type:"button", onclick: e => askDelete(e.target, () => api("deletePost", {id: p.id}).then(apply))}, "削除") : null),
-      h("p", null, p.text || ""),
+      editing
+        ? h("form", {class:"reply-form", onsubmit: e => saveEdit(e, p)},
+            h("textarea", {class:"reply-text", "data-post": ek, rows:"3", maxlength:"600", required:true, "aria-label":"伝言の内容",
+              value: S.drafts[ek] || "", oninput: e => { S.drafts[ek] = e.target.value; }}),
+            h("div", {class:"row"},
+              h("label", {style:"flex-direction:row;align-items:center;gap:6px;flex:1 1 auto;font-size:13px"},
+                h("input", Object.assign({type:"checkbox", onchange: e => { S.editImp = e.target.checked; }}, S.editImp ? {checked:true} : {})), "重要として上に固定"),
+              h("button", {type:"submit"}, "変更を保存"),
+              h("button", {class:"ghost", type:"button", onclick: () => { S.editOpen = null; delete S.drafts[ek]; renderPosts(); }}, "やめる")))
+        : h("p", null, p.text || ""),
       reps.length ? h("ul", {class:"replies"}, reps.map(r => h("li", {class:"reply"},
         h("div", {class:"meta"},
           h("b", null, r.authorName || "名前なし"), h("span", null, ago(r.createdAt)),
@@ -182,6 +192,15 @@ function renderPosts(){
     const t = [...document.querySelectorAll(".reply-text")].find(x => x.dataset.post === keep.id);
     if (t){ t.focus(); try { t.setSelectionRange(keep.s, keep.e); } catch(_){} }
   }
+}
+async function saveEdit(e, p){
+  e.preventDefault();
+  const ek = "edit:" + p.id, text = (S.drafts[ek] || "").trim(); if (!text) return;
+  const btn = e.target.querySelector('button[type="submit"]'); btn.disabled = true;
+  try {
+    const j = await api("addPost", {post: {id: p.id, authorName: p.authorName, text, important: S.editImp, createdAt: p.createdAt}});
+    delete S.drafts[ek]; S.editOpen = null; apply(j); note("");
+  } catch(err){ btn.disabled = false; fail(err); }
 }
 async function sendReply(e, postId){
   e.preventDefault();
