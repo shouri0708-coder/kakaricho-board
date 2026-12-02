@@ -89,7 +89,7 @@ function renderSummary(){
     const c = k => ts.filter(t => t.status === k).length;
     const late = ts.filter(t => t.status !== "done" && t.due && t.due < t0).length;
     const last = Math.max(0, ...ts.map(t => t.updatedAt || 0));
-    box.append(h("div", {class:"sum", role:"button", tabindex:"0", "aria-label": id+"さんの仕事へ移動",
+    box.append(h("div", {class:"sum"+(late ? " late" : ""), role:"button", tabindex:"0", "aria-label": id+"さんの仕事へ移動",
         onclick: () => jumpTo(id), onkeydown: e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); jumpTo(id); } }},
       h("b", null, id),
       h("div", {class:"counts"},
