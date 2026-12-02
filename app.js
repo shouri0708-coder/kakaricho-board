@@ -34,6 +34,7 @@ function ago(ms){
 }
 function dueText(due){ const p = String(due).split("-"); return p.length===3 ? Number(p[1])+"/"+Number(p[2]) : ""; }
 function newId(){ const a = new Uint8Array(8); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2,"0")).join(""); }
+function pct(x){ return Math.max(0, Math.min(100, Math.round(Number(x) || 0))); }
 function isMine(name){ return !!S.myName && name === S.myName; }
 
 /* 通信は1件ずつ順番に送る */
@@ -176,7 +177,7 @@ function startEdit(t){
   S.editing = t.id;
   $("#tTitle").value = t.title || ""; $("#tCat").value = t.category || "その他";
   $("#tStatus").value = ST[t.status] ? t.status : "todo";
-  $("#tProg").value = String([0,25,50,75,100].includes(Number(t.progress)) ? Number(t.progress) : 0);
+  $("#tProg").value = String(pct(t.progress));
   $("#tDue").value = t.due || ""; $("#tMemo").value = t.memo || "";
   $("#tSave").textContent = "変更を保存"; $("#tCancel").hidden = false;
   $("#taskSummary").textContent = "仕事を編集中";
@@ -195,7 +196,7 @@ $("#taskForm").addEventListener("submit", async e => {
   const title = $("#tTitle").value.trim(); if (!title || needName()) return;
   const old = S.editing ? S.tasks.find(t => t.id === S.editing) : null;
   const task = {id: old ? old.id : newId(), person: old ? old.person : S.myName, title,
-    category: $("#tCat").value, status: $("#tStatus").value, progress: Number($("#tProg").value),
+    category: $("#tCat").value, status: $("#tStatus").value, progress: pct($("#tProg").value),
     due: $("#tDue").value || "", memo: $("#tMemo").value.trim(),
     createdAt: old ? old.createdAt : Date.now(), updatedAt: Date.now()};
   $("#tSave").disabled = true;

@@ -143,7 +143,7 @@ form{display:flex;flex-direction:column;gap:8px;margin-top:10px}
           <div class="row">
             <label>区分<select id="tCat"><option>店舗指導</option><option>本部業務</option><option>その他</option></select></label>
             <label>状態<select id="tStatus"><option value="todo">未着手</option><option value="doing">進行中</option><option value="hold">保留</option><option value="done">完了</option></select></label>
-            <label>進み具合<select id="tProg"><option value="0">0%</option><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100">100%</option></select></label>
+            <label>進み具合（%）<input id="tProg" type="number" min="0" max="100" step="1" value="0" inputmode="numeric"></label>
             <label>期限<input id="tDue" type="date"></label>
           </div>
           <textarea id="tMemo" rows="2" maxlength="400" placeholder="メモ・困りごと（任意）"></textarea>
@@ -161,6 +161,6 @@ form{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 </div>
 
 <script src="config.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
