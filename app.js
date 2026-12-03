@@ -103,7 +103,7 @@ function renderSummary(){
         h("span", null, "進行中 "+c("doing")), h("span", null, "未着手 "+c("todo")),
         h("span", null, "保留 "+c("hold")), h("span", null, "完了 "+c("done")),
         late ? h("span", {class:"c-crit"}, "期限超過 "+late) : null),
-      h("span", {class:"small"}, last ? "最終更新 "+ago(last) : "まだ仕事の登録がありません")));
+      h("span", {class:"small"}, last ? "最終更新 "+stamp(last) : "まだ仕事の登録がありません")));
   }
 }
 function jumpTo(name){
@@ -128,7 +128,7 @@ function taskRow(t){
     h("div", {class:"bar", role:"img", "aria-label":"進み具合 "+prog+"%"}, h("i", {style:"width:"+prog+"%"})),
     h("span", null, prog+"%"),
     t.due ? h("span", {class: late ? "late" : ""}, (late ? "期限超過 " : "期限 ")+dueText(t.due)) : null,
-    h("span", null, "更新 "+ago(t.updatedAt)),
+    h("span", null, "更新 "+stamp(t.updatedAt)),
     own ? h("button", {class:"ghost", type:"button", onclick: () => startEdit(t)}, "編集") : null,
     own ? h("button", {class:"ghost", type:"button", onclick: e => askDelete(e.target, () => api("deleteTask", {id: t.id}).then(apply))}, "削除") : null);
   return h("li", {class:"task s-"+st+(late ? " over" : "")}, head, meta, t.memo ? h("div", {class:"memo"}, t.memo) : null);
