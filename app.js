@@ -32,6 +32,12 @@ function ago(ms){
   const d = Math.floor(hr/24); if (d < 31) return d+"日前";
   const dt = new Date(ms); return (dt.getMonth()+1)+"/"+dt.getDate();
 }
+function stamp(ms){
+  if (!ms) return "";
+  const d = new Date(ms), w = "日月火水木金土"[d.getDay()];
+  const y = d.getFullYear() === new Date().getFullYear() ? "" : d.getFullYear() + "/";
+  return y + (d.getMonth()+1) + "/" + d.getDate() + "(" + w + ") " + d.getHours() + ":" + String(d.getMinutes()).padStart(2,"0");
+}
 function dueText(due){ const p = String(due).split("-"); return p.length===3 ? Number(p[1])+"/"+Number(p[2]) : ""; }
 function newId(){ const a = new Uint8Array(8); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2,"0")).join(""); }
 function pct(x){ return Math.max(0, Math.min(100, Math.round(Number(x) || 0))); }
@@ -161,7 +167,7 @@ function renderPosts(){
       h("div", {class:"meta"},
         h("b", null, p.authorName || "名前なし"),
         p.important ? h("span", {class:"imp-tag"}, "重要") : null,
-        h("span", null, ago(p.createdAt)),
+        h("span", null, stamp(p.createdAt)),
         isMine(p.authorName) && !editing ? h("button", {class:"ghost", type:"button", onclick: () => { S.editOpen = p.id; S.editImp = !!p.important; S.drafts[ek] = p.text || ""; renderPosts(); const t = [...document.querySelectorAll(".reply-text")].find(x => x.dataset.post === ek); if (t) t.focus(); }}, "編集") : null,
         isMine(p.authorName) ? h("button", {class:"ghost", type:"button", onclick: e => askDelete(e.target, () => api("deletePost", {id: p.id}).then(apply))}, "削除") : null),
       editing
@@ -176,7 +182,7 @@ function renderPosts(){
         : h("p", null, p.text || ""),
       reps.length ? h("ul", {class:"replies"}, reps.map(r => h("li", {class:"reply"},
         h("div", {class:"meta"},
-          h("b", null, r.authorName || "名前なし"), h("span", null, ago(r.createdAt)),
+          h("b", null, r.authorName || "名前なし"), h("span", null, stamp(r.createdAt)),
           isMine(r.authorName) ? h("button", {class:"ghost", type:"button", onclick: e => askDelete(e.target, () => api("deleteReply", {id: r.id}).then(apply))}, "削除") : null),
         h("p", null, r.text || "")))) : null,
       open
