@@ -41,14 +41,19 @@ function stamp(ms){
 function dueText(due){ const p = String(due).split("-"); return p.length===3 ? Number(p[1])+"/"+Number(p[2]) : ""; }
 function newId(){ const a = new Uint8Array(8); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2,"0")).join(""); }
 function pct(x){ return Math.max(0, Math.min(100, Math.round(Number(x) || 0))); }
+function deviceId(){
+  let d = store("kb-device");
+  if (!/^[a-f0-9]{12}$/.test(d)){ d = newId().slice(0, 12); store("kb-device", d); if (store("kb-device") !== d) return ""; }
+  return d;
+}
 function isMine(name){ return !!S.myName && name === S.myName; }
 
 /* 通信は1件ずつ順番に送る */
 function api(action, payload){
   const run = async () => {
-    const r = await fetch(API, {method:"POST", redirect:"follow", body: JSON.stringify({key: S.key, action, ...(payload||{})})});
+    const r = await fetch(API, {method:"POST", redirect:"follow", body: JSON.stringify({key: S.key, device: deviceId(), action, ...(payload||{})})});
     const j = await r.json();
-    if (!j || !j.ok){ const e = new Error((j && j.error) || "error"); e.code = j && j.error; throw e; }
+    if (!j || !j.ok){ const e = new Error((j && j.error) || "error"); e.code = j && j.error; e.left = j && j.left; throw e; }
     return j;
   };
   const p = S.chain.then(run, run); S.chain = p.catch(() => {}); return p;
@@ -65,7 +70,18 @@ function apply(j){
 }
 function fail(e){
   if (e && e.code === "setup"){ note("合言葉がまだ設定されていません。スプレッドシートの「設定」シートに入力してください。"); return; }
-  if (e && e.code === "auth"){ showGate("合言葉が違います。もう一度入力してください。"); return; }
+  if (e && e.code === "locked"){ note("合言葉の間違いが続いたため、一時的にロックされています。15分ほど待ってから、ページを開き直してください。"); return; }
+  if (e && e.code === "device_locked"){
+    S.key = ""; store("kb-key", ""); S.loaded = false;
+    $("#main").hidden = true; $("#gate").hidden = true;
+    note("合言葉を5回続けて間違えたため、この端末からは開けなくなりました。管理者に端末番号「" + deviceId() + "」を伝えて、解除を依頼してください。");
+    return;
+  }
+  if (e && e.code === "auth"){
+    const left = Number(e.left);
+    showGate(left > 0 ? "合言葉が違います。あと" + left + "回間違えると、この端末からは開けなくなります。" : "合言葉が違います。もう一度入力してください。");
+    return;
+  }
   note("通信できませんでした。少し待ってもう一度お試しください。");
 }
 function showGate(msg){
