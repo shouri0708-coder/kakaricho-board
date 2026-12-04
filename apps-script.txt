@@ -60,6 +60,17 @@ function out_(o) {
 function list_(cfg) {
   return { ok: true, names: cfg.names, tasks: readAll_("tasks"), posts: readAll_("posts"), replies: readAll_("replies") };
 }
+// 合言葉の間違いが続いたら一時的にロックする（10分間に10回 → 15分間）
+const MAX_FAILS = 10, FAIL_WINDOW_SEC = 600, LOCK_SEC = 900;
+function locked_() {
+  return CacheService.getScriptCache().get("lock") === "1";
+}
+function countFail_() {
+  const c = CacheService.getScriptCache();
+  const n = Number(c.get("fails") || 0) + 1;
+  if (n >= MAX_FAILS) { c.put("lock", "1", LOCK_SEC); c.remove("fails"); }
+  else c.put("fails", String(n), FAIL_WINDOW_SEC);
+}
 function doGet() {
   return out_({ ok: false, error: "use the board page" });
 }
@@ -68,7 +79,8 @@ function doPost(e) {
   try { req = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: "bad_request" }); }
   const cfg = settings_(), NAMES = cfg.names;
   if (!cfg.password) return out_({ ok: false, error: "setup" });
-  if (!req || String(req.key) !== cfg.password) return out_({ ok: false, error: "auth" });
+  if (locked_()) return out_({ ok: false, error: "locked" });
+  if (!req || String(req.key) !== cfg.password) { countFail_(); return out_({ ok: false, error: "auth" }); }
   if (req.action === "list") return out_(list_(cfg));
 
   const lock = LockService.getScriptLock();
