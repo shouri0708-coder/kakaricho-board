@@ -71,6 +71,36 @@ function countFail_() {
   if (n >= MAX_FAILS) { c.put("lock", "1", LOCK_SEC); c.remove("fails"); }
   else c.put("fails", String(n), FAIL_WINDOW_SEC);
 }
+// 同じ端末で合言葉を5回続けて間違えたら、その端末をロックする
+// 解除するときは「ロック」シートで、その端末番号の行を削除する
+const DEVICE_MAX = 5, LOCK_ROWS_MAX = 500;
+function lockSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName("ロック");
+  if (!sh) { sh = ss.insertSheet("ロック"); sh.appendRow(["端末番号", "連続間違い", "状態", "最終日時"]); }
+  return sh;
+}
+function deviceLocked_(dev) {
+  const sh = lockSheet_(), row = findRow_(sh, dev);
+  return row > 0 && sh.getRange(row, 3).getDisplayValue() === "ロック中";
+}
+function deviceFail_(dev) {
+  const sh = lockSheet_();
+  let row = findRow_(sh, dev), n = 1;
+  if (row > 0) n = Number(sh.getRange(row, 2).getDisplayValue() || 0) + 1;
+  else if (sh.getLastRow() > LOCK_ROWS_MAX) return 1;
+  else row = sh.getLastRow() + 1;
+  const now = Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy/MM/dd HH:mm");
+  sh.getRange(row, 1, 1, 4).setNumberFormat("@").setValues([[dev, String(n), n >= DEVICE_MAX ? "ロック中" : "", now]]);
+  return n;
+}
+function deviceClear_(dev) {
+  const sh = lockSheet_();
+  if (findRow_(sh, dev) < 0) return;
+  const l = LockService.getScriptLock();
+  l.waitLock(20000);
+  try { const row = findRow_(sh, dev); if (row > 0) sh.deleteRow(row); } finally { l.releaseLock(); }
+}
 function doGet() {
   return out_({ ok: false, error: "use the board page" });
 }
@@ -79,8 +109,19 @@ function doPost(e) {
   try { req = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: "bad_request" }); }
   const cfg = settings_(), NAMES = cfg.names;
   if (!cfg.password) return out_({ ok: false, error: "setup" });
+  const dev = req && ID_RE.test(String(req.device)) ? String(req.device) : "";
+  if (dev && deviceLocked_(dev)) return out_({ ok: false, error: "device_locked" });
   if (locked_()) return out_({ ok: false, error: "locked" });
-  if (!req || String(req.key) !== cfg.password) { countFail_(); return out_({ ok: false, error: "auth" }); }
+  if (!req || String(req.key) !== cfg.password) {
+    countFail_();
+    if (!dev) return out_({ ok: false, error: "auth" });
+    const l = LockService.getScriptLock();
+    l.waitLock(20000);
+    let left;
+    try { left = DEVICE_MAX - deviceFail_(dev); } finally { l.releaseLock(); }
+    return out_({ ok: false, error: left <= 0 ? "device_locked" : "auth", left: left });
+  }
+  if (dev) deviceClear_(dev);
   if (req.action === "list") return out_(list_(cfg));
 
   const lock = LockService.getScriptLock();
