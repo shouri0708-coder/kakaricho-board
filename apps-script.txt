@@ -54,6 +54,35 @@ function remove_(name, id) {
   const sh = sheet_(name), row = findRow_(sh, id);
   if (row > 0) sh.deleteRow(row);
 }
+// 削除したものは「アーカイブ」シートに残す（管理者がスプレッドシートで確認する）
+const ST_JA = { todo: "未着手", doing: "進行中", hold: "保留", done: "完了" };
+function take_(name, id) {
+  const sh = sheet_(name), row = findRow_(sh, id);
+  if (row < 0) return null;
+  const cols = COLS[name], v = sh.getRange(row, 1, 1, cols.length).getDisplayValues()[0], o = {};
+  cols.forEach(function (c, i) { o[c] = v[i]; });
+  sh.deleteRow(row);
+  return o;
+}
+function when_(ms) {
+  const n = Number(ms);
+  return n ? Utilities.formatDate(new Date(n), "Asia/Tokyo", "yyyy/MM/dd HH:mm") : "";
+}
+function archive_(kind, o, by) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName("アーカイブ");
+  if (!sh) { sh = ss.insertSheet("アーカイブ"); sh.appendRow(["削除日時", "種類", "削除した人", "書いた人", "内容", "補足"]); }
+  let who, text, extra;
+  if (kind === "仕事") {
+    who = o.person; text = o.title;
+    extra = [o.category, ST_JA[o.status] || o.status, o.progress + "%", o.due ? "期限 " + o.due : "", o.memo ? "メモ: " + o.memo : "", o.updatedAt ? "最終更新 " + when_(o.updatedAt) : ""];
+  } else {
+    who = o.authorName; text = o.text;
+    extra = [o.important === "true" ? "重要" : "", o.createdAt ? "書いた日時 " + when_(o.createdAt) : ""];
+  }
+  extra = extra.filter(function (x) { return x; }).join(" / ");
+  sh.getRange(sh.getLastRow() + 1, 1, 1, 6).setNumberFormat("@").setValues([[when_(Date.now()), kind, by, who, text, extra]]);
+}
 function out_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -124,6 +153,7 @@ function doPost(e) {
   if (dev) deviceClear_(dev);
   if (req.action === "list") return out_(list_(cfg));
 
+  const by = NAMES.indexOf(req.by) >= 0 ? req.by : "";
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -133,7 +163,7 @@ function doPost(e) {
       if (["todo", "doing", "hold", "done"].indexOf(t.status) < 0) t.status = "todo";
       upsert_("tasks", t);
     } else if (req.action === "deleteTask") {
-      if (ID_RE.test(String(req.id))) remove_("tasks", String(req.id));
+      if (ID_RE.test(String(req.id))) { const o = take_("tasks", String(req.id)); if (o) archive_("仕事", o, by); }
     } else if (req.action === "addPost") {
       const p = req.post || {};
       if (!ID_RE.test(String(p.id)) || NAMES.indexOf(p.authorName) < 0 || !p.text) return out_({ ok: false, error: "bad_request" });
@@ -141,20 +171,20 @@ function doPost(e) {
       upsert_("posts", p);
     } else if (req.action === "deletePost") {
       if (ID_RE.test(String(req.id))) {
-        remove_("posts", String(req.id));
-        // その伝言への追記も一緒に消す
-        const sh = sheet_("replies"), last = sh.getLastRow();
-        if (last >= 2) {
-          const pids = sh.getRange(2, 2, last - 1, 1).getDisplayValues();
-          for (let i = pids.length - 1; i >= 0; i--) if (pids[i][0] === String(req.id)) sh.deleteRow(i + 2);
-        }
+        const o = take_("posts", String(req.id));
+        if (o) archive_("伝言", o, by);
+        // その伝言への追記も一緒に消して、アーカイブに残す
+        readAll_("replies").filter(function (r) { return r.postId === String(req.id); }).forEach(function (r) {
+          const x = take_("replies", r.id);
+          if (x) archive_("追記（伝言ごと削除）", x, by);
+        });
       }
     } else if (req.action === "addReply") {
       const r = req.reply || {};
       if (!ID_RE.test(String(r.id)) || !ID_RE.test(String(r.postId)) || NAMES.indexOf(r.authorName) < 0 || !r.text) return out_({ ok: false, error: "bad_request" });
       upsert_("replies", r);
     } else if (req.action === "deleteReply") {
-      if (ID_RE.test(String(req.id))) remove_("replies", String(req.id));
+      if (ID_RE.test(String(req.id))) { const o = take_("replies", String(req.id)); if (o) archive_("追記", o, by); }
     } else {
       return out_({ ok: false, error: "bad_request" });
     }
