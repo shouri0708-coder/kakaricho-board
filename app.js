@@ -51,7 +51,7 @@ function isMine(name){ return !!S.myName && name === S.myName; }
 /* 通信は1件ずつ順番に送る */
 function api(action, payload){
   const run = async () => {
-    const r = await fetch(API, {method:"POST", redirect:"follow", body: JSON.stringify({key: S.key, device: deviceId(), action, ...(payload||{})})});
+    const r = await fetch(API, {method:"POST", redirect:"follow", body: JSON.stringify({key: S.key, device: deviceId(), by: S.myName, action, ...(payload||{})})});
     const j = await r.json();
     if (!j || !j.ok){ const e = new Error((j && j.error) || "error"); e.code = j && j.error; e.left = j && j.left; throw e; }
     return j;
