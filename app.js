@@ -19,7 +19,7 @@ function h(tag, attrs, ...kids){
   return e;
 }
 const ST = {todo:"未着手", doing:"進行中", hold:"保留", done:"完了"};
-const S = {key:"", myName:"", names:[], tasks:[], posts:[], replies:[], replyOpen:null, editOpen:null, editImp:false, drafts:{}, openDone:new Set(), editing:null, loaded:false, chain:Promise.resolve()};
+const S = {key:"", myName:"", names:[], tasks:[], posts:[], replies:[], replyOpen:null, editOpen:null, allPosts:false, editImp:false, drafts:{}, openDone:new Set(), editing:null, loaded:false, chain:Promise.resolve()};
 
 function store(k, v){ try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch(_){} return ""; }
 function note(t){ $("#note").textContent = t || ""; }
@@ -176,7 +176,8 @@ function renderPosts(){
   box.replaceChildren();
   if (!S.posts.length){ box.append(h("li", {class:"empty"}, "まだ書き込みはありません。")); return; }
   const list = [...S.posts].sort((a,b) => (b.important?1:0)-(a.important?1:0) || (b.createdAt||0)-(a.createdAt||0));
-  for (const p of list){
+  const MAX = 5, more = Math.max(0, list.length - MAX);
+  for (const p of (S.allPosts ? list : list.slice(0, MAX))){
     const reps = S.replies.filter(r => r.postId === p.id).sort((a,b) => (a.createdAt||0)-(b.createdAt||0));
     const open = S.replyOpen === p.id, editing = S.editOpen === p.id, ek = "edit:" + p.id;
     box.append(h("li", {class:"post"+(p.important ? " imp" : "")},
@@ -210,6 +211,9 @@ function renderPosts(){
               h("button", {class:"ghost", type:"button", onclick: () => { S.replyOpen = null; renderPosts(); }}, "やめる")))
         : h("button", {class:"ghost reply-open", type:"button", onclick: () => { if (needName()) return; S.replyOpen = p.id; renderPosts(); const t = document.querySelector(".reply-text"); if (t) t.focus(); }}, "追記する")));
   }
+  if (more) box.append(h("li", {class:"more"},
+    h("button", {class:"ghost", type:"button", "aria-expanded": S.allPosts ? "true" : "false", onclick: () => { S.allPosts = !S.allPosts; renderPosts(); }},
+      S.allPosts ? "以前の伝言をたたむ" : "以前の伝言 " + more + "件を表示")));
   if (keep){
     const t = [...document.querySelectorAll(".reply-text")].find(x => x.dataset.post === keep.id);
     if (t){ t.focus(); try { t.setSelectionRange(keep.s, keep.e); } catch(_){} }
