@@ -157,6 +157,7 @@ form{display:flex;flex-direction:column;gap:8px;margin-top:10px}
         <form id="taskForm">
           <input id="tTitle" maxlength="80" placeholder="仕事の内容（例：○○店 かかりつけ声かけ手順の指導）" required>
           <div class="row">
+            <label>担当<select id="tWho"><option value="">自分</option><option value="all">全員（持ち回り）</option></select></label>
             <label>区分<select id="tCat"><option>店舗指導</option><option>本部業務</option><option>その他</option></select></label>
             <label>状態<select id="tStatus"><option value="todo">未着手</option><option value="doing">進行中</option><option value="hold">保留</option><option value="done">完了</option></select></label>
             <label>進み具合（%）<input id="tProg" type="number" min="0" max="100" step="1" value="0" inputmode="numeric"></label>
@@ -177,6 +178,6 @@ form{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 </div>
 
 <script src="config.js"></script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

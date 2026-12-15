@@ -46,6 +46,7 @@ function stateOf(it){
   if (it.due.slice(0,7) === t.slice(0,7)) return "soon";
   return "plan";
 }
+const ALL = "全員";
 const LAB = {done:"完了", late:"期限超過", soon:"今月", plan:"予定"};
 
 function api(action, payload){
@@ -94,12 +95,12 @@ async function refresh(quiet){
   } catch(e){ fail(e); }
 }
 function fillNames(){
-  const want = ["", ...S.names].join("|");
-  for (const [sel, first] of [[$("#myName"), "選んでください"], [$("#yWho"), "未定"]]){
-    if ([...sel.options].map(o => o.value).join("|") !== want){
+  for (const [sel, first, extra] of [[$("#myName"), "選んでください", []], [$("#yWho"), "未定", [ALL]]]){
+    const vals = [...extra, ...S.names];
+    if ([...sel.options].map(o => o.value).join("|") !== ["", ...vals].join("|")){
       const keep = sel.value;
-      sel.replaceChildren(h("option", {value:""}, first), ...S.names.map(n => h("option", {value:n}, n)));
-      sel.value = S.names.includes(keep) ? keep : "";
+      sel.replaceChildren(h("option", {value:""}, first), ...vals.map(n => h("option", {value:n}, n === ALL ? "全員（持ち回り）" : n)));
+      sel.value = vals.includes(keep) ? keep : "";
     }
   }
   if (!S.names.includes(S.myName)) S.myName = "";
@@ -186,7 +187,7 @@ function renderAll(){
 
 function startEdit(it){
   S.editing = it.id;
-  $("#yTitle").value = it.title || ""; $("#yDue").value = it.due || ""; $("#yWho").value = S.names.includes(it.assignee) ? it.assignee : ""; $("#yNote").value = it.note || "";
+  $("#yTitle").value = it.title || ""; $("#yDue").value = it.due || ""; $("#yWho").value = (S.names.includes(it.assignee) || it.assignee === ALL) ? it.assignee : ""; $("#yNote").value = it.note || "";
   $("#ySave").textContent = "変更を保存"; $("#yCancel").hidden = false; $("#addSummary").textContent = "予定を編集中";
   $("#addPanel").open = true; $("#addPanel").scrollIntoView({block:"nearest"}); $("#yTitle").focus();
 }

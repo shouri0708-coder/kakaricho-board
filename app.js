@@ -46,7 +46,8 @@ function deviceId(){
   if (!/^[a-f0-9]{12}$/.test(d)){ d = newId().slice(0, 12); store("kb-device", d); if (store("kb-device") !== d) return ""; }
   return d;
 }
-function isMine(name){ return !!S.myName && name === S.myName; }
+const ALL = "全員";
+function isMine(name){ return !!S.myName && (name === S.myName || name === ALL); }
 
 /* 通信は1件ずつ順番に送る */
 function api(action, payload){
@@ -152,7 +153,7 @@ function taskRow(t){
 function renderPeople(){
   const box = $("#people"); box.replaceChildren();
   const ids = [...new Set(S.tasks.map(t => t.person))].filter(Boolean);
-  const rank = n => n === S.myName ? -1 : (S.names.indexOf(n) < 0 ? 99 : S.names.indexOf(n));
+  const rank = n => n === S.myName ? -1 : n === ALL ? -0.5 : (S.names.indexOf(n) < 0 ? 99 : S.names.indexOf(n));
   ids.sort((a,b) => rank(a) - rank(b));
   if (!ids.length){
     box.append(h("div", {class:"panel empty"}, "まだ仕事の登録がありません。上の「自分の仕事を追加する」から登録すると、ここに係長ごとに並びます。"));
@@ -164,7 +165,7 @@ function renderPeople(){
     const open = ts.filter(t => t.status !== "done").sort((a,b) => (ord[a.status]??1)-(ord[b.status]??1) || String(a.due||"9").localeCompare(String(b.due||"9")));
     const done = ts.filter(t => t.status === "done").sort((a,b) => (b.updatedAt||0)-(a.updatedAt||0));
     box.append(h("div", {class:"panel person", "data-person": id, style:"margin-bottom:12px"},
-      h("h3", null, h("span", null, id+(id===S.myName ? "（あなた）" : "")), h("span", {class:"small"}, "進行中・未着手 "+open.length+"件")),
+      h("h3", null, h("span", null, id+(id===S.myName ? "（あなた）" : id===ALL ? "（持ち回り）" : "")), h("span", {class:"small"}, "進行中・未着手 "+open.length+"件")),
       open.length ? h("ul", {class:"tasks"}, open.map(taskRow)) : h("div", {class:"empty"}, "進行中の仕事はありません。"),
       done.length ? h("details", {open: S.openDone.has(id), ontoggle: e => { e.target.open ? S.openDone.add(id) : S.openDone.delete(id); }}, h("summary", {class:"small", style:"cursor:pointer;padding-top:6px"}, "完了した仕事 "+done.length+"件"), h("ul", {class:"tasks"}, done.map(taskRow))) : null));
   }
@@ -255,7 +256,7 @@ function startEdit(t){
   $("#tTitle").value = t.title || ""; $("#tCat").value = t.category || "その他";
   $("#tStatus").value = ST[t.status] ? t.status : "todo";
   $("#tProg").value = String(pct(t.progress));
-  $("#tDue").value = t.due || ""; $("#tMemo").value = t.memo || "";
+  $("#tDue").value = t.due || ""; $("#tMemo").value = t.memo || ""; $("#tWho").value = t.person === ALL ? "all" : "";
   $("#tSave").textContent = "変更を保存"; $("#tCancel").hidden = false;
   $("#taskSummary").textContent = "仕事を編集中";
   $("#taskPanel").open = true; $("#taskPanel").scrollIntoView({block:"nearest"}); $("#tTitle").focus();
@@ -272,7 +273,7 @@ $("#taskForm").addEventListener("submit", async e => {
   e.preventDefault();
   const title = $("#tTitle").value.trim(); if (!title || needName()) return;
   const old = S.editing ? S.tasks.find(t => t.id === S.editing) : null;
-  const task = {id: old ? old.id : newId(), person: old ? old.person : S.myName, title,
+  const task = {id: old ? old.id : newId(), person: $("#tWho").value === "all" ? ALL : (old && old.person !== ALL ? old.person : S.myName), title,
     category: $("#tCat").value, status: $("#tStatus").value, progress: pct($("#tProg").value),
     due: $("#tDue").value || "", memo: $("#tMemo").value.trim(),
     createdAt: old ? old.createdAt : Date.now(), updatedAt: Date.now()};
