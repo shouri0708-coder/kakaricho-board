@@ -14,12 +14,13 @@ function settings_() {
     names: v[1].map(function (x) { return String(x).trim(); }).filter(function (x) { return x; })
   };
 }
-function setup() { settings_(); sheet_("tasks"); sheet_("posts"); sheet_("replies"); }
+function setup() { settings_(); sheet_("tasks"); sheet_("posts"); sheet_("replies"); sheet_("yearly"); }
 
 const COLS = {
   tasks: ["id", "person", "title", "category", "status", "progress", "due", "memo", "createdAt", "updatedAt"],
   posts: ["id", "authorName", "text", "important", "createdAt"],
-  replies: ["id", "postId", "authorName", "text", "createdAt"]
+  replies: ["id", "postId", "authorName", "text", "createdAt"],
+  yearly: ["id", "title", "due", "assignee", "doneBy", "doneAt", "note", "createdAt"]
 };
 const ID_RE = /^[A-Za-z0-9_-]{6,40}$/;
 
@@ -76,6 +77,9 @@ function archive_(kind, o, by) {
   if (kind === "仕事") {
     who = o.person; text = o.title;
     extra = [o.category, ST_JA[o.status] || o.status, o.progress + "%", o.due ? "期限 " + o.due : "", o.memo ? "メモ: " + o.memo : "", o.updatedAt ? "最終更新 " + when_(o.updatedAt) : ""];
+  } else if (kind === "年間予定") {
+    who = o.assignee; text = o.title;
+    extra = ["期限 " + o.due, o.doneBy ? "完了 " + o.doneBy + " " + when_(o.doneAt) : "未完了", o.note ? "メモ: " + o.note : ""];
   } else {
     who = o.authorName; text = o.text;
     extra = [o.important === "true" ? "重要" : "", o.createdAt ? "書いた日時 " + when_(o.createdAt) : ""];
@@ -87,7 +91,7 @@ function out_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 function list_(cfg) {
-  return { ok: true, names: cfg.names, tasks: readAll_("tasks"), posts: readAll_("posts"), replies: readAll_("replies") };
+  return { ok: true, names: cfg.names, tasks: readAll_("tasks"), posts: readAll_("posts"), replies: readAll_("replies"), yearly: readAll_("yearly") };
 }
 // 合言葉の間違いが続いたら一時的にロックする（10分間に10回 → 15分間）
 const MAX_FAILS = 10, FAIL_WINDOW_SEC = 600, LOCK_SEC = 900;
@@ -183,6 +187,14 @@ function doPost(e) {
       const r = req.reply || {};
       if (!ID_RE.test(String(r.id)) || !ID_RE.test(String(r.postId)) || NAMES.indexOf(r.authorName) < 0 || !r.text) return out_({ ok: false, error: "bad_request" });
       upsert_("replies", r);
+    } else if (req.action === "saveYearly") {
+      const y = req.item || {};
+      if (!ID_RE.test(String(y.id)) || !y.title || !/^\d{4}-\d{2}-\d{2}$/.test(String(y.due))) return out_({ ok: false, error: "bad_request" });
+      if (NAMES.indexOf(y.assignee) < 0) y.assignee = "";
+      if (NAMES.indexOf(y.doneBy) < 0) { y.doneBy = ""; y.doneAt = ""; }
+      upsert_("yearly", y);
+    } else if (req.action === "deleteYearly") {
+      if (ID_RE.test(String(req.id))) { const o = take_("yearly", String(req.id)); if (o) archive_("年間予定", o, by); }
     } else if (req.action === "deleteReply") {
       if (ID_RE.test(String(req.id))) { const o = take_("replies", String(req.id)); if (o) archive_("追記", o, by); }
     } else {
