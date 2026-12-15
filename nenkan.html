@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>年間の必須予定</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@700&display=swap" rel="stylesheet">
+<style>
+/* layout: 上に件数、次に対応が必要なもの、その下に月ごとの折りたたみ */
+:root{
+  --bg:#f1f4f3; --surface:#ffffff; --ink:#1b2a2a; --muted:#5d6e6d; --line:#d7dedc;
+  --accent:#0f6e6a; --accent-ink:#ffffff; --tint:#e3efed;
+  --ok:#2c7a4d; --ok-tint:#e4f3ea; --warn:#a86200; --warn-tint:#fdf1dc; --crit:#b3261e; --crit-tint:#fdecea; --crit-ink:#ffffff;
+  --display:"Zen Old Mincho","Hiragino Mincho ProN","Yu Mincho",serif;
+  --body:"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111918; --surface:#192322; --ink:#e5edeb; --muted:#9aaeab; --line:#2b3937;
+    --accent:#56c2b8; --accent-ink:#06211f; --tint:#1f302e;
+    --ok:#6fcf97; --ok-tint:#1c3327; --warn:#f0b65a; --warn-tint:#3a2e15; --crit:#ff8a80; --crit-tint:#3a1f1d; --crit-ink:#2a0b08; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111918; --surface:#192322; --ink:#e5edeb; --muted:#9aaeab; --line:#2b3937;
+  --accent:#56c2b8; --accent-ink:#06211f; --tint:#1f302e;
+  --ok:#6fcf97; --ok-tint:#1c3327; --warn:#f0b65a; --warn-tint:#3a2e15; --crit:#ff8a80; --crit-tint:#3a1f1d; --crit-ink:#2a0b08; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.6}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-end;justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:12px}
+h1{font-family:var(--display);font-size:28px;margin:0;line-height:1.2}
+h2{font-size:16px;margin:0 0 8px;font-weight:700}
+a{color:var(--accent)}
+.nav{font-size:13px;margin:4px 0 0}
+.me{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
+input,select,textarea,button{font:inherit;color:inherit}
+input,select,textarea{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-width:0}
+textarea{width:100%;resize:vertical}
+button{cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:6px 14px;font-weight:700;white-space:nowrap}
+button.ghost{background:transparent;color:var(--accent);border-color:var(--line);font-weight:500;padding:3px 9px;font-size:12px}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#note{background:var(--tint);border-left:4px solid var(--warn);padding:8px 12px;border-radius:4px;font-size:13px}
+#note:empty{display:none}
+#main[hidden]{display:none!important}
+#main{display:flex;flex-direction:column;gap:16px}
+.fy{display:flex;gap:8px;align-items:center;font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+.tile span{font-size:13px;color:var(--muted)} .tile b{display:block;font-size:24px;line-height:1.3;font-variant-numeric:tabular-nums}
+.tile.c{border:2px solid var(--crit);background:var(--crit-tint)} .tile.c b{color:var(--crit)}
+.tile.w b{color:var(--warn)} .tile.o b{color:var(--ok)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+details.panel>summary{cursor:pointer;font-weight:700;color:var(--accent)}
+form{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:2px;flex:1 1 140px}
+ul{list-style:none;margin:0;padding:0}
+.item{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding:9px 4px}
+.items>.item:first-child,#need>.item:first-child{border-top:0}
+.item .t{flex:1 1 260px;min-width:0} .item .t b{display:block;overflow-wrap:anywhere} .item .t span{display:block;font-size:12.5px;color:var(--muted)}
+.item .t .memo{white-space:pre-wrap;overflow-wrap:anywhere}
+.item.late{background:var(--crit-tint);border-left:4px solid var(--crit);padding-left:10px;border-radius:4px}
+.pill{display:inline-block;font-size:12px;font-weight:700;border-radius:99px;padding:1px 10px;white-space:nowrap}
+.p-done{background:var(--ok-tint);color:var(--ok)} .p-late{background:var(--crit);color:var(--crit-ink)} .p-soon{background:var(--warn-tint);color:var(--warn)} .p-plan{background:var(--bg);color:var(--muted)}
+.empty{color:var(--muted);font-size:13px;padding:6px 0}
+.hint{font-size:12.5px;color:var(--muted);margin:-4px 0 8px}
+.month{background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-bottom:6px;overflow:hidden}
+.mh{display:flex;align-items:center;gap:12px;padding:9px 14px;width:100%;background:transparent;border:0;border-radius:0;color:var(--ink);font-weight:500;text-align:left;flex-wrap:wrap}
+.mh:disabled{opacity:1;cursor:default}
+.mh .chev{width:14px;color:var(--muted);font-size:12px}
+.mh .mn{font-weight:700;font-size:16px;width:92px}
+.mh .mn em{font-style:normal;font-size:11px;background:var(--accent);color:var(--accent-ink);border-radius:3px;padding:0 6px;margin-left:8px;vertical-align:middle}
+.mh .cnt{color:var(--muted);font-size:13px;width:44px;font-variant-numeric:tabular-nums}
+.mh .bar{flex:1 1 120px;height:8px;background:var(--bg);border-radius:4px;overflow:hidden;display:flex}
+.mh .bar i{display:block;height:100%} .b-done{background:var(--ok)} .b-late{background:var(--crit)} .b-soon{background:var(--warn)}
+.mh .chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.month.open{border-color:var(--accent)} .month.open .mh{background:var(--tint)}
+.month.hasLate{border-color:var(--crit)} .month.hasLate .mh{background:var(--crit-tint)}
+.month.none .mh{color:var(--muted)} .month.none .mn{font-weight:500}
+.body{padding:0 14px 6px 14px}
+.body details>summary{cursor:pointer;font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding:8px 4px}
+.body .items:first-child+details>summary{border-top:1px solid var(--line)}
+#log li{font-size:13px;border-top:1px solid var(--line);padding:8px 2px;display:flex;gap:10px;flex-wrap:wrap}
+#log li:first-child{border-top:0}
+#log time{color:var(--muted);width:108px;flex:none;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>年間の必須予定</h1>
+      <p class="nav"><a href="./">← 係長ボードへ</a></p>
+    </div>
+    <div class="me">
+      <label for="myName">あなたの名前</label>
+      <select id="myName"><option value="">選んでください</option></select>
+    </div>
+  </header>
+
+  <div id="note" role="status">読み込み中です…</div>
+
+  <div class="panel" id="gate" hidden>
+    <form id="gateForm" style="margin-top:0">
+      <label for="gKey"><b>合言葉を入力してください</b></label>
+      <div class="row">
+        <input id="gKey" type="password" autocomplete="off" required style="flex:1 1 180px">
+        <button type="submit">開く</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="main" hidden>
+    <div class="fy">
+      <button id="fyPrev" class="ghost" type="button" aria-label="前の年度">◀</button>
+      <span id="fyLabel"></span>
+      <button id="fyNext" class="ghost" type="button" aria-label="次の年度">▶</button>
+    </div>
+
+    <div class="tiles" id="tiles"></div>
+
+    <section class="panel" aria-labelledby="h-need">
+      <h2 id="h-need">対応が必要なもの</h2>
+      <ul id="need"></ul>
+    </section>
+
+    <details class="panel" id="addPanel">
+      <summary id="addSummary">予定を追加する</summary>
+      <form id="addForm">
+        <input id="yTitle" maxlength="80" placeholder="予定の内容（例：棚卸し（上期））" required aria-label="予定の内容">
+        <div class="row">
+          <label>期限<input id="yDue" type="date" required></label>
+          <label>担当<select id="yWho"><option value="">未定</option></select></label>
+        </div>
+        <textarea id="yNote" rows="2" maxlength="300" placeholder="メモ（任意）" aria-label="メモ"></textarea>
+        <div class="row">
+          <button id="ySave" type="submit">追加する</button>
+          <button id="yCancel" class="ghost" type="button" hidden>編集をやめる</button>
+        </div>
+      </form>
+    </details>
+
+    <section aria-labelledby="h-months">
+      <h2 id="h-months">月ごとの予定</h2>
+      <p class="hint">今月と来月だけ開いています。ほかの月は、押すと中身が開きます。</p>
+      <div id="months"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="h-log">
+      <h2 id="h-log">完了の記録（誰が・いつ）</h2>
+      <ul id="log"></ul>
+    </section>
+  </div>
+</div>
+<script src="config.js"></script>
+<script src="nenkan.js?v=1"></script>
+</body>
+</html>
