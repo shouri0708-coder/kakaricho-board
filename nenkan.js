@@ -24,7 +24,7 @@ function store(k, v){ try { if (v === undefined) return localStorage.getItem(k) 
 function note(t){ $("#note").textContent = t || ""; }
 function pad(n){ return String(n).padStart(2, "0"); }
 function today(){ const d = new Date(); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
-function fyOf(ymd){ const y = Number(ymd.slice(0,4)), m = Number(ymd.slice(5,7)); return m >= 4 ? y : y - 1; }
+function fyOf(ymd){ return Number(ymd.slice(0,4)); }
 function md(ymd){ return Number(ymd.slice(5,7))+"/"+Number(ymd.slice(8,10)); }
 function stamp(ms){
   if (!ms) return "";
@@ -135,11 +135,14 @@ function row(it, compact){
     !compact ? h("button", {class:"ghost", type:"button", onclick: () => startEdit(it)}, "編集") : null,
     !compact ? h("button", {class:"ghost", type:"button", onclick: e => { if (needName()) return; askDelete(e.target, () => api("deleteYearly", {id: it.id}).then(apply)); }}, "削除") : null);
 }
-function months(){ const a = []; for (let i = 0; i < 12; i++){ const m = (3 + i) % 12 + 1, y = m >= 4 ? S.fy : S.fy + 1; a.push(y + "-" + pad(m)); } return a; }
+function months(){ const a = []; for (let m = 1; m <= 12; m++) a.push(S.fy + "-" + pad(m)); return a; }
 
 function renderAll(){
   const y0 = window.scrollY, t = today(), tm = t.slice(0,7);
-  $("#fyLabel").textContent = S.fy + "年度（" + S.fy + "年4月〜" + (S.fy + 1) + "年3月）";
+  const ty = Number(t.slice(0,4));
+  const years = [...new Set([ty, ty + 1, S.fy, ...S.items.map(it => fyOf(it.due))])].sort((a,b) => a - b);
+  $("#years").replaceChildren(...years.map(y => h("button", {type:"button", class: y === S.fy ? "on" : "", "aria-pressed": y === S.fy ? "true" : "false",
+    onclick: () => { S.fy = y; renderAll(); }}, y + "年")));
   const inFy = S.items.filter(it => fyOf(it.due) === S.fy);
   const late = S.items.filter(it => stateOf(it) === "late"), soon = S.items.filter(it => stateOf(it) === "soon");
   const done = inFy.filter(it => it.doneBy), plan = inFy.filter(it => stateOf(it) === "plan");
@@ -147,7 +150,7 @@ function renderAll(){
   $("#tiles").replaceChildren(
     h("div", {class:"tile" + (late.length ? " c" : "")}, h("span", null, "期限超過"), h("b", null, late.length + "件")),
     h("div", {class:"tile w"}, h("span", null, "今月（" + Number(tm.slice(5)) + "月）が期限"), h("b", null, soon.length + "件")),
-    h("div", {class:"tile o"}, h("span", null, "完了（" + S.fy + "年度）"), h("b", null, done.length + " / " + inFy.length + "件")),
+    h("div", {class:"tile o"}, h("span", null, "完了（" + S.fy + "年）"), h("b", null, done.length + " / " + inFy.length + "件")),
     h("div", {class:"tile"}, h("span", null, "これからの予定"), h("b", null, plan.length + "件")));
 
   const need = [...late, ...soon].sort((a,b) => a.due.localeCompare(b.due));
@@ -209,8 +212,6 @@ $("#addForm").addEventListener("submit", async e => {
   } catch(err){ fail(err); }
   $("#ySave").disabled = false;
 });
-$("#fyPrev").addEventListener("click", () => { S.fy--; renderAll(); });
-$("#fyNext").addEventListener("click", () => { S.fy++; renderAll(); });
 $("#myName").addEventListener("change", e => {
   S.myName = S.names.includes(e.target.value) ? e.target.value : "";
   store("kb-name", S.myName); if (S.myName) note("");
