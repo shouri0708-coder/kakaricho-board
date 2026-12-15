@@ -36,7 +36,8 @@ header{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-end;justify-co
 h1{font-family:var(--display);font-size:28px;margin:0;line-height:1.2}
 h2{font-size:16px;margin:0 0 8px;font-weight:700}
 a{color:var(--accent)}
-.nav{font-size:13px;margin:4px 0 0}
+.navbtn{display:inline-block;margin-top:8px;background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:7px 18px;font-weight:700;font-size:15px;text-decoration:none}
+.navbtn:hover{filter:brightness(1.1)}
 .me{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
 input,select,textarea,button{font:inherit;color:inherit}
 input,select,textarea{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-width:0}
@@ -96,7 +97,7 @@ ul{list-style:none;margin:0;padding:0}
   <header>
     <div>
       <h1>年度予定</h1>
-      <p class="nav"><a href="./">← 係長ボードへ</a></p>
+      <a class="navbtn" href="./">← 係長ボードへ</a>
     </div>
     <div class="me">
       <label for="myName">あなたの名前</label>
