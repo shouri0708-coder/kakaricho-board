@@ -22,6 +22,7 @@ const COLS = {
   replies: ["id", "postId", "authorName", "text", "createdAt"],
   yearly: ["id", "title", "due", "assignee", "doneBy", "doneAt", "note", "createdAt"]
 };
+const ALL = "全員"; // 持ち回りの仕事・予定の担当
 const ID_RE = /^[A-Za-z0-9_-]{6,40}$/;
 
 function sheet_(name) {
@@ -163,7 +164,7 @@ function doPost(e) {
   try {
     if (req.action === "saveTask") {
       const t = req.task || {};
-      if (!ID_RE.test(String(t.id)) || NAMES.indexOf(t.person) < 0 || !t.title) return out_({ ok: false, error: "bad_request" });
+      if (!ID_RE.test(String(t.id)) || (NAMES.indexOf(t.person) < 0 && t.person !== ALL) || !t.title) return out_({ ok: false, error: "bad_request" });
       if (["todo", "doing", "hold", "done"].indexOf(t.status) < 0) t.status = "todo";
       upsert_("tasks", t);
     } else if (req.action === "deleteTask") {
@@ -190,7 +191,7 @@ function doPost(e) {
     } else if (req.action === "saveYearly") {
       const y = req.item || {};
       if (!ID_RE.test(String(y.id)) || !y.title || !/^\d{4}-\d{2}-\d{2}$/.test(String(y.due))) return out_({ ok: false, error: "bad_request" });
-      if (NAMES.indexOf(y.assignee) < 0) y.assignee = "";
+      if (NAMES.indexOf(y.assignee) < 0 && y.assignee !== ALL) y.assignee = "";
       if (NAMES.indexOf(y.doneBy) < 0) { y.doneBy = ""; y.doneAt = ""; }
       upsert_("yearly", y);
     } else if (req.action === "deleteYearly") {
