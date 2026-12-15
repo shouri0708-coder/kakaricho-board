@@ -49,9 +49,7 @@ button:disabled{opacity:.5;cursor:default}
 #note:empty{display:none}
 #main[hidden]{display:none!important}
 #main{display:flex;flex-direction:column;gap:16px}
-.years{display:flex;gap:6px;flex-wrap:wrap}
-.years button{background:var(--surface);color:var(--ink);border-color:var(--line);font-weight:500;padding:6px 18px;font-variant-numeric:tabular-nums}
-.years button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+.fy{display:flex;gap:8px;align-items:center;font-weight:700}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
 .tile span{font-size:13px;color:var(--muted)} .tile b{display:block;font-size:24px;line-height:1.3;font-variant-numeric:tabular-nums}
@@ -119,7 +117,11 @@ ul{list-style:none;margin:0;padding:0}
   </div>
 
   <div id="main" hidden>
-    <div class="years" id="years" role="group" aria-label="表示する年"></div>
+    <div class="fy">
+      <button id="fyPrev" class="ghost" type="button" aria-label="前の年度">◀</button>
+      <span id="fyLabel"></span>
+      <button id="fyNext" class="ghost" type="button" aria-label="次の年度">▶</button>
+    </div>
 
     <div class="tiles" id="tiles"></div>
 
@@ -157,6 +159,6 @@ ul{list-style:none;margin:0;padding:0}
   </div>
 </div>
 <script src="config.js"></script>
-<script src="nenkan.js?v=2"></script>
+<script src="nenkan.js?v=3"></script>
 </body>
 </html>
