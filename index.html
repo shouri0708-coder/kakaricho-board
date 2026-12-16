@@ -69,8 +69,8 @@ form{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .row>label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:2px;flex:1 1 120px}
 .person h3{margin:0;font-size:15px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
-.tasks{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column}
-.task{border-top:1px solid var(--line);padding:9px 0 9px 10px;border-left:4px solid var(--hold);display:flex;flex-direction:column;gap:4px}
+.tasks{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.task{border:1px solid var(--line);border-left:5px solid var(--hold);border-radius:6px;background:var(--surface);padding:10px 12px;display:flex;flex-direction:column;gap:6px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
 .task.s-doing{border-left-color:var(--accent)} .task.s-done{border-left-color:var(--ok)}
 .task.s-todo{border-left-color:var(--line)} .task.over{border-left-color:var(--crit)}
 .thead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -82,11 +82,13 @@ form{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .bar i{display:block;height:100%;background:var(--accent)}
 .meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .meta .late{background:var(--crit);color:var(--crit-ink);font-weight:700;border-radius:4px;padding:1px 8px}
-.task.over{background:var(--crit-tint);padding-right:10px}
+.task.over{background:var(--crit-tint);border-color:var(--crit)}
 .sum.late{border-color:var(--crit);border-width:2px;background:var(--crit-tint)}
 .counts .c-crit{background:var(--crit);color:var(--crit-ink);border-radius:4px;padding:0 8px}
 .divide{border-top:2px solid var(--ink);padding-top:14px;margin-top:6px;display:flex;flex-direction:column;gap:12px}
-.memo{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.memo{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border-radius:4px;padding:8px 10px;margin-top:2px}
+.task.over .memo{background:var(--surface)}
+details>.tasks{margin-top:8px}
 .task select{padding:2px 6px;font-size:12px}
 .empty{color:var(--muted);font-size:13px;padding:6px 0}
 .posts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
