@@ -153,7 +153,7 @@ function taskRow(t){
 function renderPeople(){
   const box = $("#people"); box.replaceChildren();
   const ids = [...new Set(S.tasks.map(t => t.person))].filter(Boolean);
-  const rank = n => n === S.myName ? -1 : n === ALL ? -0.5 : (S.names.indexOf(n) < 0 ? 99 : S.names.indexOf(n));
+  const rank = n => n === ALL ? -2 : n === S.myName ? -1 : (S.names.indexOf(n) < 0 ? 99 : S.names.indexOf(n));
   ids.sort((a,b) => rank(a) - rank(b));
   if (!ids.length){
     box.append(h("div", {class:"panel empty"}, "まだ仕事の登録がありません。上の「自分の仕事を追加する」から登録すると、ここに係長ごとに並びます。"));
