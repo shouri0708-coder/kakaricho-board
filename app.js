@@ -190,7 +190,7 @@ function renderPosts(){
         isMine(p.authorName) ? h("button", {class:"ghost", type:"button", onclick: e => askDelete(e.target, () => api("deletePost", {id: p.id}).then(apply))}, "削除") : null),
       editing
         ? h("form", {class:"reply-form", onsubmit: e => saveEdit(e, p)},
-            h("textarea", {class:"reply-text", "data-post": ek, rows:"3", maxlength:"1000", required:true, "aria-label":"伝言の内容",
+            h("textarea", {class:"reply-text", "data-post": ek, rows:"3", maxlength:"3000", required:true, "aria-label":"伝言の内容",
               value: S.drafts[ek] || "", oninput: e => { S.drafts[ek] = e.target.value; }}),
             h("div", {class:"row"},
               h("label", {style:"flex-direction:row;align-items:center;gap:6px;flex:1 1 auto;font-size:13px"},
@@ -205,7 +205,7 @@ function renderPosts(){
         h("p", null, r.text || "")))) : null,
       open
         ? h("form", {class:"reply-form", onsubmit: e => sendReply(e, p.id)},
-            h("textarea", {class:"reply-text", "data-post": p.id, rows:"2", maxlength:"1000", placeholder:"追加の情報や返事を書く", required:true, "aria-label":"追記の内容",
+            h("textarea", {class:"reply-text", "data-post": p.id, rows:"2", maxlength:"3000", placeholder:"追加の情報や返事を書く", required:true, "aria-label":"追記の内容",
               value: S.drafts[p.id] || "", oninput: e => { S.drafts[p.id] = e.target.value; }}),
             h("div", {class:"row"},
               h("button", {type:"submit"}, "追記する"),
