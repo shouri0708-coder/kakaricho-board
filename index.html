@@ -136,7 +136,7 @@ details>.tasks{margin-top:8px}
     <h2 id="h-board">伝言板</h2>
     <div class="panel" id="postPanel">
       <form id="postForm" style="margin-top:0">
-        <textarea id="pText" rows="3" maxlength="600" placeholder="本部からの連絡、係長どうしの伝言など" required></textarea>
+        <textarea id="pText" rows="3" maxlength="1000" placeholder="本部からの連絡、係長どうしの伝言など" required></textarea>
         <div class="row">
           <label style="flex-direction:row;align-items:center;gap:6px;flex:1 1 auto;font-size:13px"><input id="pImp" type="checkbox">重要として上に固定</label>
           <button type="submit">書き込む</button>
@@ -165,7 +165,7 @@ details>.tasks{margin-top:8px}
             <label>進み具合（%）<input id="tProg" type="number" min="0" max="100" step="1" value="0" inputmode="numeric"></label>
             <label>期限<input id="tDue" type="date"></label>
           </div>
-          <textarea id="tMemo" rows="2" maxlength="400" placeholder="メモ・困りごと（任意）"></textarea>
+          <textarea id="tMemo" rows="5" maxlength="1000" placeholder="メモ・困りごと（任意）"></textarea>
           <div class="row">
             <button id="tSave" type="submit">追加する</button>
             <button id="tCancel" class="ghost" type="button" hidden>編集をやめる</button>
@@ -180,6 +180,6 @@ details>.tasks{margin-top:8px}
 </div>
 
 <script src="config.js"></script>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
