@@ -48,7 +48,7 @@ function upsert_(name, obj) {
   const sh = sheet_(name), cols = COLS[name];
   let row = findRow_(sh, obj.id);
   if (row < 0) row = sh.getLastRow() + 1;
-  const vals = cols.map(function (c) { return String(obj[c] == null ? "" : obj[c]).slice(0, 1000); });
+  const vals = cols.map(function (c) { return String(obj[c] == null ? "" : obj[c]).slice(0, 5000); });
   // 文字列として保存（数式として実行されないようにする）
   sh.getRange(row, 1, 1, cols.length).setNumberFormat("@").setValues([vals]);
 }
