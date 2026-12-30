@@ -266,7 +266,8 @@ function apprState(a){
   return {need, ok, done: need.length > 0 && ok.length === need.length, waitMe: !!S.myName && need.includes(S.myName) && !a.approved[S.myName]};
 }
 function apprCard(a){
-  const st = apprState(a);
+  const st = apprState(a), open = S.replyOpen === a.id;
+  const coms = S.replies.filter(r => r.postId === a.id).sort((x,y) => (x.createdAt||0)-(y.createdAt||0));
   return h("li", {class:"appr" + (st.done ? " done" : st.waitMe ? " mine" : "")},
     h("div", {class:"ah"}, h("b", null, a.title || "（無題）"),
       h("span", {class:"cnt" + (st.done ? " all" : "")}, st.done ? "全員承認済み" : "承認 " + st.ok.length + " / " + st.need.length)),
@@ -281,7 +282,24 @@ function apprCard(a){
             ? h("button", {class:"ghost", type:"button", onclick: () => setApprove(a, false)}, "承認を取り消す")
             : h("button", {type:"button", onclick: () => setApprove(a, true)}, "承認する"))
         : (!S.myName ? h("button", {type:"button", onclick: () => needName()}, "承認する") : null),
-      isMine(a.authorName) ? h("button", {class:"ghost", type:"button", onclick: e => askDelete(e.target, () => api("deleteApproval", {id: a.id}).then(apply))}, "削除") : null));
+      !open ? h("button", {class:"ghost", type:"button", onclick: () => { if (needName()) return; S.replyOpen = a.id; renderApprovals(); const t = [...document.querySelectorAll(".reply-text")].find(x => x.dataset.post === a.id); if (t) t.focus(); }}, "コメントする") : null,
+      isMine(a.authorName) ? h("button", {class:"ghost", type:"button", onclick: e => askDelete(e.target, () => delApproval(a))}, "削除") : null),
+    coms.length ? h("ul", {class:"replies"}, coms.map(r => h("li", {class:"reply"},
+      h("div", {class:"meta"},
+        h("b", null, r.authorName || "名前なし"), h("span", null, stamp(r.createdAt)),
+        isMine(r.authorName) ? h("button", {class:"ghost", type:"button", onclick: e => askDelete(e.target, () => api("deleteReply", {id: r.id}).then(apply))}, "削除") : null),
+      h("p", null, r.text || "")))) : null,
+    open ? h("form", {class:"reply-form", onsubmit: e => sendReply(e, a.id)},
+      h("textarea", {class:"reply-text", "data-post": a.id, rows:"2", maxlength:"3000", placeholder:"この依頼へのコメントを書く", required:true, "aria-label":"コメントの内容",
+        value: S.drafts[a.id] || "", oninput: e => { S.drafts[a.id] = e.target.value; }}),
+      h("div", {class:"row"},
+        h("button", {type:"submit"}, "コメントする"),
+        h("button", {class:"ghost", type:"button", onclick: () => { S.replyOpen = null; renderApprovals(); }}, "やめる"))) : null);
+}
+/* 依頼を削除するときは、付いているコメントも一緒に消す */
+async function delApproval(a){
+  for (const r of S.replies.filter(r => r.postId === a.id)) await api("deleteReply", {id: r.id});
+  apply(await api("deleteApproval", {id: a.id}));
 }
 function setApprove(a, on){
   if (needName()) return;
@@ -291,6 +309,7 @@ function renderApprovals(){
   const box = $("#apprs"), all = S.approvals.map(a => ({a, st: apprState(a)}));
   const open = all.filter(x => !x.st.done).sort((x,y) => (y.st.waitMe?1:0)-(x.st.waitMe?1:0) || (y.a.createdAt||0)-(x.a.createdAt||0));
   const done = all.filter(x => x.st.done).sort((x,y) => (y.a.createdAt||0)-(x.a.createdAt||0));
+  const act = document.activeElement, keep = act && act.classList && act.classList.contains("reply-text") && box.contains(act) ? {id: act.dataset.post, s: act.selectionStart, e: act.selectionEnd} : null;
   const wait = open.filter(x => x.st.waitMe).length, w = $("#apprWait");
   w.hidden = !wait; w.textContent = wait ? "あなたの承認待ち " + wait + "件" : "";
   box.replaceChildren();
@@ -298,6 +317,10 @@ function renderApprovals(){
   for (const x of open) box.append(apprCard(x.a));
   if (done.length) box.append(h("li", null, h("details", {open: S.apprDoneOpen, ontoggle: e => { S.apprDoneOpen = e.target.open; }},
     h("summary", null, "全員の承認が済んだ依頼 " + done.length + "件"), h("ul", {class:"apprs"}, done.map(x => apprCard(x.a))))));
+  if (keep){
+    const t = [...box.querySelectorAll(".reply-text")].find(x => x.dataset.post === keep.id);
+    if (t){ t.focus(); try { t.setSelectionRange(keep.s, keep.e); } catch(_){} }
+  }
 }
 function renderAll(){ const y = window.scrollY; renderYearNotice(); renderApprovals(); renderSummary(); renderPeople(); renderPosts(); window.scrollTo(0, y); }
 
