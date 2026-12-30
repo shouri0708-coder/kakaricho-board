@@ -269,12 +269,14 @@ function resetTaskForm(){
 function needName(){ if (S.myName) return false; note("先に右上で「あなたの名前」を選んでください。"); $("#myName").focus(); return true; }
 $("#tCancel").addEventListener("click", resetTaskForm);
 $("#tStatus").addEventListener("change", e => { if (e.target.value === "done") $("#tProg").value = "100"; });
+/* 進み具合を100%にしたら、状態を自動で「完了」にする */
+$("#tProg").addEventListener("input", e => { if (pct(e.target.value) === 100 && e.target.value !== "") $("#tStatus").value = "done"; });
 $("#taskForm").addEventListener("submit", async e => {
   e.preventDefault();
   const title = $("#tTitle").value.trim(); if (!title || needName()) return;
   const old = S.editing ? S.tasks.find(t => t.id === S.editing) : null;
   const task = {id: old ? old.id : newId(), person: $("#tWho").value === "all" ? ALL : (old && old.person !== ALL ? old.person : S.myName), title,
-    category: $("#tCat").value, status: $("#tStatus").value, progress: pct($("#tProg").value),
+    category: $("#tCat").value, status: pct($("#tProg").value) === 100 ? "done" : $("#tStatus").value, progress: pct($("#tProg").value),
     due: $("#tDue").value || "", memo: $("#tMemo").value.trim(),
     createdAt: old ? old.createdAt : Date.now(), updatedAt: Date.now()};
   $("#tSave").disabled = true;
