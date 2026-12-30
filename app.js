@@ -62,7 +62,8 @@ function api(action, payload){
 function apply(j){
   const n = x => Number(x) || 0;
   S.names = Array.isArray(j.names) ? j.names.map(String) : [];
-  S.tasks = (j.tasks || []).map(t => ({...t, progress:n(t.progress), createdAt:n(t.createdAt), updatedAt:n(t.updatedAt)}));
+  // 進み具合が100%のものは、保存されている状態にかかわらず「完了」として扱う
+  S.tasks = (j.tasks || []).map(t => ({...t, progress:n(t.progress), status: n(t.progress) >= 100 ? "done" : t.status, createdAt:n(t.createdAt), updatedAt:n(t.updatedAt)}));
   S.posts = (j.posts || []).map(p => ({...p, important: String(p.important) === "true", createdAt:n(p.createdAt)}));
   S.replies = (j.replies || []).map(r => ({...r, createdAt:n(r.createdAt)}));
   S.loaded = true;
@@ -248,7 +249,7 @@ function askDelete(btn, run){
 }
 function clean(t){ return {id:t.id, person:t.person, title:t.title, category:t.category, status:t.status, progress:t.progress, due:t.due, memo:t.memo, createdAt:t.createdAt, updatedAt:t.updatedAt}; }
 function quickStatus(t, st){
-  const task = clean({...t, status: st, updatedAt: Date.now(), progress: st === "done" ? 100 : t.progress});
+  const task = clean({...t, status: st, updatedAt: Date.now(), progress: st === "done" ? 100 : Math.min(t.progress, 99)});
   api("saveTask", {task}).then(apply).catch(fail);
 }
 function startEdit(t){
