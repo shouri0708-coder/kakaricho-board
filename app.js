@@ -19,7 +19,7 @@ function h(tag, attrs, ...kids){
   return e;
 }
 const ST = {todo:"未着手", doing:"進行中", hold:"保留", done:"完了"};
-const S = {key:"", myName:"", names:[], tasks:[], posts:[], replies:[], yearly:[], replyOpen:null, editOpen:null, allPosts:false, editImp:false, drafts:{}, openDone:new Set(), editing:null, loaded:false, chain:Promise.resolve()};
+const S = {key:"", myName:"", names:[], tasks:[], posts:[], replies:[], yearly:[], approvals:[], apprDoneOpen:false, replyOpen:null, editOpen:null, allPosts:false, editImp:false, drafts:{}, openDone:new Set(), editing:null, loaded:false, chain:Promise.resolve()};
 
 function store(k, v){ try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch(_){} return ""; }
 function note(t){ $("#note").textContent = t || ""; }
@@ -66,6 +66,7 @@ function apply(j){
   S.tasks = (j.tasks || []).map(t => ({...t, progress:n(t.progress), status: n(t.progress) >= 100 ? "done" : t.status, createdAt:n(t.createdAt), updatedAt:n(t.updatedAt)}));
   S.posts = (j.posts || []).map(p => ({...p, important: String(p.important) === "true", createdAt:n(p.createdAt)}));
   S.replies = (j.replies || []).map(r => ({...r, createdAt:n(r.createdAt)}));
+  S.approvals = (j.approvals || []).map(a => { let m = {}; try { m = JSON.parse(a.approved || "{}") || {}; } catch(_){} return {...a, approved: m, createdAt: n(a.createdAt)}; });
   S.yearly = (j.yearly || []).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.due || ""));
   S.loaded = true;
   $("#gate").hidden = true; $("#main").hidden = false;
@@ -259,7 +260,46 @@ function renderYearNotice(){
     h("ul", null, now.map(x => row(x, false)), late.map(x => row(x, true))),
     h("div", {class:"foot"}, h("span", null, "年度予定で完了にすると、この通知から消えます。"), h("a", {href:"nenkan.html"}, "年度予定を開いて完了にする →")));
 }
-function renderAll(){ const y = window.scrollY; renderYearNotice(); renderSummary(); renderPeople(); renderPosts(); window.scrollTo(0, y); }
+/* 承認依頼：依頼した人以外の全員が承認すると「全員承認済み」になる */
+function apprState(a){
+  const need = S.names.filter(nm => nm !== a.authorName), ok = need.filter(nm => a.approved[nm]);
+  return {need, ok, done: need.length > 0 && ok.length === need.length, waitMe: !!S.myName && need.includes(S.myName) && !a.approved[S.myName]};
+}
+function apprCard(a){
+  const st = apprState(a);
+  return h("li", {class:"appr" + (st.done ? " done" : st.waitMe ? " mine" : "")},
+    h("div", {class:"ah"}, h("b", null, a.title || "（無題）"),
+      h("span", {class:"cnt" + (st.done ? " all" : "")}, st.done ? "全員承認済み" : "承認 " + st.ok.length + " / " + st.need.length)),
+    h("div", {class:"meta"}, h("span", null, "依頼：" + (a.authorName || "名前なし") + "　" + stamp(a.createdAt))),
+    a.text ? h("p", null, a.text) : null,
+    h("div", {class:"chips"}, st.need.map(nm => a.approved[nm]
+      ? h("span", {class:"chip ok"}, "✓ " + nm + "　" + stamp(Number(a.approved[nm])))
+      : h("span", {class:"chip"}, nm + "　未承認"))),
+    h("div", {class:"row"},
+      st.need.includes(S.myName)
+        ? (a.approved[S.myName]
+            ? h("button", {class:"ghost", type:"button", onclick: () => setApprove(a, false)}, "承認を取り消す")
+            : h("button", {type:"button", onclick: () => setApprove(a, true)}, "承認する"))
+        : (!S.myName ? h("button", {type:"button", onclick: () => needName()}, "承認する") : null),
+      isMine(a.authorName) ? h("button", {class:"ghost", type:"button", onclick: e => askDelete(e.target, () => api("deleteApproval", {id: a.id}).then(apply))}, "削除") : null));
+}
+function setApprove(a, on){
+  if (needName()) return;
+  api("approve", {id: a.id, on}).then(apply).then(() => note("")).catch(fail);
+}
+function renderApprovals(){
+  const box = $("#apprs"), all = S.approvals.map(a => ({a, st: apprState(a)}));
+  const open = all.filter(x => !x.st.done).sort((x,y) => (y.st.waitMe?1:0)-(x.st.waitMe?1:0) || (y.a.createdAt||0)-(x.a.createdAt||0));
+  const done = all.filter(x => x.st.done).sort((x,y) => (y.a.createdAt||0)-(x.a.createdAt||0));
+  const wait = open.filter(x => x.st.waitMe).length, w = $("#apprWait");
+  w.hidden = !wait; w.textContent = wait ? "あなたの承認待ち " + wait + "件" : "";
+  box.replaceChildren();
+  if (!open.length) box.append(h("li", {class:"empty"}, done.length ? "承認待ちの依頼はありません。" : "承認依頼はまだありません。"));
+  for (const x of open) box.append(apprCard(x.a));
+  if (done.length) box.append(h("li", null, h("details", {open: S.apprDoneOpen, ontoggle: e => { S.apprDoneOpen = e.target.open; }},
+    h("summary", null, "全員の承認が済んだ依頼 " + done.length + "件"), h("ul", {class:"apprs"}, done.map(x => apprCard(x.a))))));
+}
+function renderAll(){ const y = window.scrollY; renderYearNotice(); renderApprovals(); renderSummary(); renderPeople(); renderPosts(); window.scrollTo(0, y); }
 
 /* 削除は2回押しで確定 */
 function askDelete(btn, run){
@@ -303,6 +343,16 @@ $("#taskForm").addEventListener("submit", async e => {
   $("#tSave").disabled = true;
   try { apply(await api("saveTask", {task})); resetTaskForm(); note(""); } catch(err){ fail(err); }
   $("#tSave").disabled = false;
+});
+$("#apprForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const title = $("#aTitle").value.trim(); if (!title || needName()) return;
+  const btn = e.target.querySelector("button"); btn.disabled = true;
+  try {
+    apply(await api("addApproval", {item: {id: newId(), authorName: S.myName, title, text: $("#aText").value.trim(), createdAt: Date.now()}}));
+    e.target.reset(); $("#apprPanel").open = false; note("");
+  } catch(err){ fail(err); }
+  btn.disabled = false;
 });
 $("#postForm").addEventListener("submit", async e => {
   e.preventDefault();
