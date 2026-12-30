@@ -19,7 +19,7 @@ function h(tag, attrs, ...kids){
   return e;
 }
 const ST = {todo:"未着手", doing:"進行中", hold:"保留", done:"完了"};
-const S = {key:"", myName:"", names:[], tasks:[], posts:[], replies:[], replyOpen:null, editOpen:null, allPosts:false, editImp:false, drafts:{}, openDone:new Set(), editing:null, loaded:false, chain:Promise.resolve()};
+const S = {key:"", myName:"", names:[], tasks:[], posts:[], replies:[], yearly:[], replyOpen:null, editOpen:null, allPosts:false, editImp:false, drafts:{}, openDone:new Set(), editing:null, loaded:false, chain:Promise.resolve()};
 
 function store(k, v){ try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch(_){} return ""; }
 function note(t){ $("#note").textContent = t || ""; }
@@ -66,6 +66,7 @@ function apply(j){
   S.tasks = (j.tasks || []).map(t => ({...t, progress:n(t.progress), status: n(t.progress) >= 100 ? "done" : t.status, createdAt:n(t.createdAt), updatedAt:n(t.updatedAt)}));
   S.posts = (j.posts || []).map(p => ({...p, important: String(p.important) === "true", createdAt:n(p.createdAt)}));
   S.replies = (j.replies || []).map(r => ({...r, createdAt:n(r.createdAt)}));
+  S.yearly = (j.yearly || []).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.due || ""));
   S.loaded = true;
   $("#gate").hidden = true; $("#main").hidden = false;
   fillNames(); renderAll();
@@ -239,7 +240,26 @@ async function sendReply(e, postId){
     delete S.drafts[postId]; S.replyOpen = null; apply(j); note("");
   } catch(err){ btn.disabled = false; fail(err); }
 }
-function renderAll(){ const y = window.scrollY; renderSummary(); renderPeople(); renderPosts(); window.scrollTo(0, y); }
+/* 年度予定のうち、今日が期限のものと期限超過（未完了）を係長ボードの上に知らせる */
+function renderYearNotice(){
+  const t = today(), box = $("#ynotice"), badge = $("#ybadge");
+  const due = S.yearly.filter(x => !x.doneBy && x.due <= t);
+  const now = due.filter(x => x.due === t), late = due.filter(x => x.due < t).sort((a,b) => a.due.localeCompare(b.due));
+  badge.hidden = !due.length; badge.textContent = due.length ? String(due.length) : "";
+  if (due.length) badge.setAttribute("aria-label", "対応が必要な年度予定 " + due.length + "件");
+  box.hidden = !due.length; box.className = now.length ? "" : "late";
+  if (!due.length){ box.replaceChildren(); return; }
+  const head = [now.length ? "今日が期限の予定が " + now.length + "件" : "", late.length ? "期限超過が " + late.length + "件" : ""].filter(Boolean).join("、");
+  const row = (x, isLate) => h("li", {class: isLate ? "late" : ""},
+    h("b", null, x.title || "（無題）"),
+    h("span", null, "担当：" + (x.assignee || "未定") + (isLate ? "　期限 " + dueText(x.due) : "")),
+    h("span", {class:"yp"}, isLate ? "期限超過" : "今日まで"));
+  box.replaceChildren(
+    h("h2", null, "年度予定：" + head + "あります"),
+    h("ul", null, now.map(x => row(x, false)), late.map(x => row(x, true))),
+    h("div", {class:"foot"}, h("span", null, "年度予定で完了にすると、この通知から消えます。"), h("a", {href:"nenkan.html"}, "年度予定を開いて完了にする →")));
+}
+function renderAll(){ const y = window.scrollY; renderYearNotice(); renderSummary(); renderPeople(); renderPosts(); window.scrollTo(0, y); }
 
 /* 削除は2回押しで確定 */
 function askDelete(btn, run){
