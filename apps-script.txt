@@ -14,13 +14,14 @@ function settings_() {
     names: v[1].map(function (x) { return String(x).trim(); }).filter(function (x) { return x; })
   };
 }
-function setup() { settings_(); sheet_("tasks"); sheet_("posts"); sheet_("replies"); sheet_("yearly"); }
+function setup() { settings_(); sheet_("tasks"); sheet_("posts"); sheet_("replies"); sheet_("yearly"); sheet_("approvals"); }
 
 const COLS = {
   tasks: ["id", "person", "title", "category", "status", "progress", "due", "memo", "createdAt", "updatedAt"],
   posts: ["id", "authorName", "text", "important", "createdAt"],
   replies: ["id", "postId", "authorName", "text", "createdAt"],
-  yearly: ["id", "title", "due", "assignee", "doneBy", "doneAt", "note", "createdAt"]
+  yearly: ["id", "title", "due", "assignee", "doneBy", "doneAt", "note", "createdAt"],
+  approvals: ["id", "authorName", "title", "text", "approved", "createdAt"]
 };
 const ALL = "全員"; // 持ち回りの仕事・予定の担当
 const ID_RE = /^[A-Za-z0-9_-]{6,40}$/;
@@ -78,6 +79,11 @@ function archive_(kind, o, by) {
   if (kind === "仕事") {
     who = o.person; text = o.title;
     extra = [o.category, ST_JA[o.status] || o.status, o.progress + "%", o.due ? "期限 " + o.due : "", o.memo ? "メモ: " + o.memo : "", o.updatedAt ? "最終更新 " + when_(o.updatedAt) : ""];
+  } else if (kind === "承認依頼") {
+    who = o.authorName; text = o.title;
+    let names = "";
+    try { names = Object.keys(JSON.parse(o.approved || "{}")).join("・"); } catch (err) {}
+    extra = [o.text, "承認した人: " + (names || "なし"), o.createdAt ? "依頼日時 " + when_(o.createdAt) : ""];
   } else if (kind === "年間予定") {
     who = o.assignee; text = o.title;
     extra = ["期限 " + o.due, o.doneBy ? "完了 " + o.doneBy + " " + when_(o.doneAt) : "未完了", o.note ? "メモ: " + o.note : ""];
@@ -92,7 +98,7 @@ function out_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 function list_(cfg) {
-  return { ok: true, names: cfg.names, tasks: readAll_("tasks"), posts: readAll_("posts"), replies: readAll_("replies"), yearly: readAll_("yearly") };
+  return { ok: true, names: cfg.names, tasks: readAll_("tasks"), posts: readAll_("posts"), replies: readAll_("replies"), yearly: readAll_("yearly"), approvals: readAll_("approvals") };
 }
 // 合言葉の間違いが続いたら一時的にロックする（10分間に10回 → 15分間）
 const MAX_FAILS = 10, FAIL_WINDOW_SEC = 600, LOCK_SEC = 900;
@@ -188,6 +194,25 @@ function doPost(e) {
       const r = req.reply || {};
       if (!ID_RE.test(String(r.id)) || !ID_RE.test(String(r.postId)) || NAMES.indexOf(r.authorName) < 0 || !r.text) return out_({ ok: false, error: "bad_request" });
       upsert_("replies", r);
+    } else if (req.action === "addApproval") {
+      const a = req.item || {};
+      if (!ID_RE.test(String(a.id)) || NAMES.indexOf(a.authorName) < 0 || !a.title) return out_({ ok: false, error: "bad_request" });
+      if (findRow_(sheet_("approvals"), String(a.id)) > 0) return out_({ ok: false, error: "bad_request" });
+      a.approved = "{}";
+      upsert_("approvals", a);
+    } else if (req.action === "approve") {
+      // 承認・取り消しは、押した人の分だけを書き換える
+      if (!ID_RE.test(String(req.id)) || !by) return out_({ ok: false, error: "bad_request" });
+      const ash = sheet_("approvals"), arow = findRow_(ash, String(req.id));
+      if (arow > 0) {
+        const cell = ash.getRange(arow, 5);
+        let m = {};
+        try { m = JSON.parse(cell.getDisplayValue() || "{}") || {}; } catch (err) { m = {}; }
+        if (req.on) m[by] = Date.now(); else delete m[by];
+        cell.setNumberFormat("@").setValue(JSON.stringify(m));
+      }
+    } else if (req.action === "deleteApproval") {
+      if (ID_RE.test(String(req.id))) { const o = take_("approvals", String(req.id)); if (o) archive_("承認依頼", o, by); }
     } else if (req.action === "saveYearly") {
       const y = req.item || {};
       if (!ID_RE.test(String(y.id)) || !y.title || !/^\d{4}-\d{2}-\d{2}$/.test(String(y.due))) return out_({ ok: false, error: "bad_request" });
